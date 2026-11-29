@@ -12,7 +12,9 @@ An uncertain CAS is never automatically retried or rolled back.
 """
 
 import json
+import os
 import secrets
+import threading
 
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -66,6 +68,133 @@ class _HeldSession:
     reference: ProtectedRootReference | None = None
     poisoned: bool = False
     phase: str = "idle"
+
+
+class _OwnedClientExclusiveContext:
+    """Single-use owner-bound authenticated client context.
+
+    Thread ownership is established on entry. Process ownership
+    belongs to the process that created this context.
+
+    Unauthorized exits must never resume the private generator
+    or release the client's reentrant lock.
+    """
+
+    __slots__ = (
+        "_client",
+        "_manager",
+        "_process_id",
+        "_owner",
+        "_guard",
+        "_phase",
+    )
+
+    def __init__(self, *, client, manager):
+        self._client = client
+        self._manager = manager
+        self._process_id = os.getpid()
+        self._owner = None
+        self._guard = threading.RLock()
+        self._phase = "new"
+
+    def _require_process(self):
+        if os.getpid() != self._process_id:
+            raise ValueError(
+                "Authenticated client context belongs to another process."
+            )
+
+    def _require_owner(self):
+        self._require_process()
+
+        if threading.current_thread() is not self._owner:
+            raise ValueError(
+                "Authenticated client context belongs to another thread."
+            )
+
+    def _mark_closed(self):
+        with self._guard:
+            self._phase = "closed"
+            self._owner = None
+            self._manager = None
+            self._client = None
+
+    def __enter__(self):
+        self._require_process()
+
+        with self._guard:
+            if self._phase != "new":
+                raise ValueError(
+                    "Authenticated client context cannot be entered again."
+                )
+
+            self._owner = threading.current_thread()
+            self._phase = "entering"
+            manager = self._manager
+
+        try:
+            response = manager.__enter__()
+
+        except BaseException:
+            self._mark_closed()
+            raise
+
+        else:
+            with self._guard:
+                self._phase = "entered"
+
+            return response
+
+    def __exit__(self, exc_type, exc, tb):
+        # Reject foreign PID before accessing a potentially
+        # inherited lock.
+        self._require_process()
+
+        with self._guard:
+            self._require_owner()
+
+            if self._phase != "entered":
+                raise ValueError(
+                    "Authenticated client context is not entered."
+                )
+
+            # A provider callback may execute in the same thread.
+            # It must not consume an active client context.
+            if self._client._held.phase in (
+                "opening",
+                "in_flight",
+                "closing",
+            ):
+                raise ValueError(
+                    "Cannot exit authenticated client during transport."
+                )
+
+            self._phase = "closing"
+            manager = self._manager
+
+        try:
+            return manager.__exit__(
+                exc_type,
+                exc,
+                tb,
+            )
+
+        finally:
+            self._mark_closed()
+
+    def __copy__(self):
+        raise TypeError(
+            "Authenticated client context cannot be copied."
+        )
+
+    def __deepcopy__(self, memo):
+        raise TypeError(
+            "Authenticated client context cannot be deep-copied."
+        )
+
+    def __reduce_ex__(self, protocol):
+        raise TypeError(
+            "Authenticated client context cannot be serialized."
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -360,8 +489,16 @@ class AuthenticatedProtectedRootAnchorClient(ProtectedRootBackend):
             self._held.poisoned = True
             raise
 
-    @contextmanager
     def exclusive(self):
+        """Hold an authenticated, transport-isolated session."""
+
+        return _OwnedClientExclusiveContext(
+            client=self,
+            manager=self._exclusive_context(),
+        )
+
+    @contextmanager
+    def _exclusive_context(self):
         """Hold an authenticated, transport-isolated session."""
 
         with self._lock:

@@ -253,6 +253,132 @@ def _exclusive_provider_fence(provider):
             del owners[key]
 
 
+class _OwnedProviderHoldContext:
+    """Single-use public HOLD context bound to its legitimate owner.
+
+    The provider's original process identity remains authoritative.
+    Thread ownership is assigned at entry.
+
+    Unauthorized exits are rejected before the private generator
+    can resume, change the session or release the SQLite fence.
+    """
+
+    __slots__ = (
+        "_provider",
+        "_manager",
+        "_process_id",
+        "_owner",
+        "_guard",
+        "_phase",
+    )
+
+    def __init__(self, *, provider, manager):
+        self._provider = provider
+        self._manager = manager
+        self._process_id = provider._process_id
+        self._owner = None
+        self._guard = threading.RLock()
+        self._phase = "new"
+
+    def _require_process(self):
+        if os.getpid() != self._process_id:
+            raise ValueError(
+                "Inherited provider instance is forbidden."
+            )
+
+    def _require_owner(self):
+        self._require_process()
+
+        if threading.current_thread() is not self._owner:
+            raise ValueError(
+                "Protected provider session owner mismatch."
+            )
+
+    def _mark_closed(self):
+        with self._guard:
+            self._phase = "closed"
+            self._owner = None
+            self._manager = None
+            self._provider = None
+
+    def __enter__(self):
+        self._require_process()
+
+        with self._guard:
+            if self._phase != "new":
+                raise ValueError(
+                    "Provider HOLD context cannot be entered again."
+                )
+
+            self._owner = threading.current_thread()
+            self._phase = "entering"
+            manager = self._manager
+
+        try:
+            response = manager.__enter__()
+
+        except BaseException:
+            self._mark_closed()
+            raise
+
+        else:
+            with self._guard:
+                self._phase = "entered"
+
+            return response
+
+    def __exit__(self, exc_type, exc, tb):
+        # Check process identity before accessing any inherited lock.
+        self._require_process()
+
+        with self._guard:
+            self._require_owner()
+
+            if self._phase != "entered":
+                raise ValueError(
+                    "Provider HOLD context is not entered."
+                )
+
+            # A same-thread signing or storage callback must
+            # not consume an active HOLD during an operation.
+            if self._provider._held.phase in (
+                "acquiring",
+                "in_flight",
+                "releasing",
+            ):
+                raise ValueError(
+                    "Cannot exit provider HOLD during an operation."
+                )
+
+            self._phase = "closing"
+            manager = self._manager
+
+        try:
+            return manager.__exit__(
+                exc_type,
+                exc,
+                tb,
+            )
+
+        finally:
+            self._mark_closed()
+
+    def __copy__(self):
+        raise TypeError(
+            "Provider HOLD context cannot be copied."
+        )
+
+    def __deepcopy__(self, memo):
+        raise TypeError(
+            "Provider HOLD context cannot be deep-copied."
+        )
+
+    def __reduce_ex__(self, protocol):
+        raise TypeError(
+            "Provider HOLD context cannot be serialized."
+        )
+
+
 @dataclass(
     frozen=True,
     slots=True,
@@ -544,8 +670,16 @@ class AuthenticatedProtectedRootAnchorProvider:
 
         self._held.phase = "in_flight"
 
-    @contextmanager
     def hold(self, *, session):
+        """Hold one owner-bound authenticated provider session."""
+
+        return _OwnedProviderHoldContext(
+            provider=self,
+            manager=self._hold_context(session=session),
+        )
+
+    @contextmanager
+    def _hold_context(self, *, session):
 
         self._require_process()
 
@@ -717,6 +851,8 @@ class AuthenticatedProtectedRootAnchorProvider:
 
             self._require_owner()
 
+            entry_phase = self._held.phase
+
             try:
 
                 self._reserve_operation(
@@ -839,6 +975,15 @@ class AuthenticatedProtectedRootAnchorProvider:
             except BaseException:
 
                 self._held.poisoned = True
+
+                # Only the operation that entered from HELD
+                # may retire its own in-flight phase. A nested
+                # rejected callback must not unlock its caller.
+                if (
+                    entry_phase == "held"
+                    and self._held.phase == "in_flight"
+                ):
+                    self._held.phase = "failed"
 
                 raise
 
