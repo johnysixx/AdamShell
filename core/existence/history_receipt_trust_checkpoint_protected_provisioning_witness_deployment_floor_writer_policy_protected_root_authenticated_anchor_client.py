@@ -127,22 +127,31 @@ class _OwnedClientExclusiveContext:
                     "Authenticated client context cannot be entered again."
                 )
 
+            client = self._client
+            client._require_process()
             self._owner = threading.current_thread()
             self._phase = "entering"
             manager = self._manager
 
         try:
-            response = manager.__enter__()
+            # The generator retains its own recursive acquisition.
+            # Serialize stack registration with that acquisition.
+            with client._lock:
+                client._context_stack.append(self)
+                try:
+                    response = manager.__enter__()
+                except BaseException:
+                    client._context_stack.pop()
+                    raise
+
+                with self._guard:
+                    self._phase = "entered"
+
+                return response
 
         except BaseException:
             self._mark_closed()
             raise
-
-        else:
-            with self._guard:
-                self._phase = "entered"
-
-            return response
 
     def __exit__(self, exc_type, exc, tb):
         # Reject foreign PID before accessing a potentially
@@ -150,16 +159,17 @@ class _OwnedClientExclusiveContext:
         self._require_process()
 
         with self._guard:
-            self._require_owner()
-
             if self._phase != "entered":
                 raise ValueError(
                     "Authenticated client context is not entered."
                 )
 
-            # A provider callback may execute in the same thread.
-            # It must not consume an active client context.
-            if self._client._held.phase in (
+            self._require_owner()
+            client = self._client
+            client._require_process()
+
+            # Keep the transport callback rejection non-destructive.
+            if client._held.phase in (
                 "opening",
                 "in_flight",
                 "closing",
@@ -168,18 +178,26 @@ class _OwnedClientExclusiveContext:
                     "Cannot exit authenticated client during transport."
                 )
 
+            # This owner still holds the generator's recursive lock.
+            if (
+                not client._context_stack
+                or client._context_stack[-1] is not self
+            ):
+                raise ValueError(
+                    "Authenticated client contexts must exit in LIFO order."
+                )
+
             self._phase = "closing"
             manager = self._manager
 
-        try:
-            return manager.__exit__(
-                exc_type,
-                exc,
-                tb,
-            )
-
-        finally:
-            self._mark_closed()
+        # Keep an additional acquisition across generator cleanup,
+        # including release of its last lock and stack retirement.
+        with client._lock:
+            try:
+                return manager.__exit__(exc_type, exc, tb)
+            finally:
+                client._context_stack.pop()
+                self._mark_closed()
 
     def __copy__(self):
         raise TypeError(
@@ -221,6 +239,44 @@ class AuthenticatedProtectedRootAnchorClient(ProtectedRootBackend):
         repr=False,
         compare=False,
     )
+
+    _process_id: int = field(
+        default_factory=lambda: os.getpid(),
+        init=False,
+        repr=False,
+        compare=False,
+    )
+
+    _context_stack: list[_OwnedClientExclusiveContext] = field(
+        default_factory=list,
+        init=False,
+        repr=False,
+        compare=False,
+    )
+
+    def _require_process(self):
+        if os.getpid() != self._process_id:
+            raise ValueError(
+                "Authenticated client belongs to another process."
+            )
+
+    def __copy__(self):
+        raise TypeError("Authenticated client cannot be copied.")
+
+    def __deepcopy__(self, memo):
+        raise TypeError("Authenticated client cannot be deep-copied.")
+
+    def __reduce__(self):
+        raise TypeError("Authenticated client cannot be serialized.")
+
+    def __reduce_ex__(self, protocol):
+        raise TypeError("Authenticated client cannot be serialized.")
+
+    def __getstate__(self):
+        raise TypeError("Authenticated client cannot be serialized.")
+
+    def __setstate__(self, state):
+        raise TypeError("Authenticated client cannot be serialized.")
 
     def __post_init__(self):
         if (
@@ -492,6 +548,7 @@ class AuthenticatedProtectedRootAnchorClient(ProtectedRootBackend):
     def exclusive(self):
         """Hold an authenticated, transport-isolated session."""
 
+        self._require_process()
         return _OwnedClientExclusiveContext(
             client=self,
             manager=self._exclusive_context(),
@@ -501,6 +558,7 @@ class AuthenticatedProtectedRootAnchorClient(ProtectedRootBackend):
     def _exclusive_context(self):
         """Hold an authenticated, transport-isolated session."""
 
+        self._require_process()
         with self._lock:
             self._reject_transport_reentrancy()
 
@@ -608,6 +666,7 @@ class AuthenticatedProtectedRootAnchorClient(ProtectedRootBackend):
                 self._reset_session()
 
     def read(self) -> ProtectedDurableRootState:
+        self._require_process()
         with self.exclusive():
             return self._operation("read")
 
@@ -618,6 +677,7 @@ class AuthenticatedProtectedRootAnchorClient(ProtectedRootBackend):
         replacement,
     ) -> ProtectedRootReference:
 
+        self._require_process()
         with self._lock:
             self._reject_transport_reentrancy()
 
@@ -639,6 +699,7 @@ class AuthenticatedProtectedRootAnchorClient(ProtectedRootBackend):
                 )
 
     def provision(self, *, state):
+        self._require_process()
         with self._lock:
             self._reject_transport_reentrancy()
 
