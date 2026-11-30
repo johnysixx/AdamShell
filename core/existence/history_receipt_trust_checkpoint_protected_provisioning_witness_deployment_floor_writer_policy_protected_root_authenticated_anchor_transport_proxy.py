@@ -352,6 +352,15 @@ class _OwnedProxyHoldContext:
             "Anchor transport context cannot be serialized."
         )
 
+    def __reduce__(self):
+        raise TypeError('Anchor transport context cannot be serialized.')
+
+    def __getstate__(self):
+        raise TypeError('Anchor transport context cannot be serialized.')
+
+    def __setstate__(self, state):
+        raise TypeError('Anchor transport context cannot be serialized.')
+
 
 @dataclass(
     frozen=True,
@@ -432,6 +441,15 @@ class ProtectedRootAnchorTransportProxy:
         raise TypeError(
             "Anchor transport proxy cannot be serialized."
         )
+
+    def __reduce__(self):
+        raise TypeError('Anchor transport proxy cannot be serialized.')
+
+    def __getstate__(self):
+        raise TypeError('Anchor transport proxy cannot be serialized.')
+
+    def __setstate__(self, state):
+        raise TypeError('Anchor transport proxy cannot be serialized.')
 
     def _require_process(self):
 

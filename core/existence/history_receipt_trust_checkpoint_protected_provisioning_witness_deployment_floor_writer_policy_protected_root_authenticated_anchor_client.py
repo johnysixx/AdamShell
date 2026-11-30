@@ -214,6 +214,15 @@ class _OwnedClientExclusiveContext:
             "Authenticated client context cannot be serialized."
         )
 
+    def __reduce__(self):
+        raise TypeError('Authenticated client context cannot be serialized.')
+
+    def __getstate__(self):
+        raise TypeError('Authenticated client context cannot be serialized.')
+
+    def __setstate__(self, state):
+        raise TypeError('Authenticated client context cannot be serialized.')
+
 
 @dataclass(frozen=True, slots=True)
 class AuthenticatedProtectedRootAnchorClient(ProtectedRootBackend):

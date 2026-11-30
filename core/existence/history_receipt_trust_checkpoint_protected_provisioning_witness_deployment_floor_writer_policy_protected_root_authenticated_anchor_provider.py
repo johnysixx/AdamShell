@@ -378,6 +378,15 @@ class _OwnedProviderHoldContext:
             "Provider HOLD context cannot be serialized."
         )
 
+    def __reduce__(self):
+        raise TypeError('Provider HOLD context cannot be serialized.')
+
+    def __getstate__(self):
+        raise TypeError('Provider HOLD context cannot be serialized.')
+
+    def __setstate__(self, state):
+        raise TypeError('Provider HOLD context cannot be serialized.')
+
 
 @dataclass(
     frozen=True,
@@ -1049,3 +1058,12 @@ class AuthenticatedProtectedRootAnchorProvider:
         raise TypeError(
             "Protected provider serialization is forbidden."
         )
+
+    def __reduce__(self):
+        raise TypeError('Protected provider serialization is forbidden.')
+
+    def __getstate__(self):
+        raise TypeError('Protected provider serialization is forbidden.')
+
+    def __setstate__(self, state):
+        raise TypeError('Protected provider serialization is forbidden.')

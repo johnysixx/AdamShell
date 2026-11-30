@@ -695,6 +695,15 @@ class _ProcessPipeConnection:
             "Process pipe connection cannot be serialized."
         )
 
+    def __reduce__(self):
+        raise TypeError('Process pipe connection cannot be serialized.')
+
+    def __getstate__(self):
+        raise TypeError('Process pipe connection cannot be serialized.')
+
+    def __setstate__(self, state):
+        raise TypeError('Process pipe connection cannot be serialized.')
+
 
 class _OwnedProcessContext:
 
@@ -837,6 +846,15 @@ class _OwnedProcessContext:
         raise TypeError(
             "Process context cannot be serialized."
         )
+
+    def __reduce__(self):
+        raise TypeError('Process context cannot be serialized.')
+
+    def __getstate__(self):
+        raise TypeError('Process context cannot be serialized.')
+
+    def __setstate__(self, state):
+        raise TypeError('Process context cannot be serialized.')
 
 
 @dataclass(

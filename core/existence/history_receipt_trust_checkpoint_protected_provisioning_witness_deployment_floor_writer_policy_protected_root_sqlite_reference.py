@@ -33,13 +33,44 @@ root = storage.root
 durable = storage.durable
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, init=False)
 class _FenceLease:
 
-    descriptor: storage._Storage
-    connection: object = field(repr=False)
-    process_id: int
-    thread_id: int
+    # A live lease is not a reconstructible configuration record.
+    descriptor: storage._Storage = field(init=False)
+    connection: object = field(init=False, repr=False)
+    process_id: int = field(init=False)
+    thread_id: int = field(init=False)
+
+    def __init__(
+        self,
+        descriptor: storage._Storage,
+        connection: object,
+        process_id: int,
+        thread_id: int,
+    ) -> None:
+        object.__setattr__(self, "descriptor", descriptor)
+        object.__setattr__(self, "connection", connection)
+        object.__setattr__(self, "process_id", process_id)
+        object.__setattr__(self, "thread_id", thread_id)
+
+    def __copy__(self):
+        raise TypeError("SQLite fence lease copying is forbidden.")
+
+    def __deepcopy__(self, memo):
+        raise TypeError("SQLite fence lease deep copying is forbidden.")
+
+    def __reduce__(self):
+        raise TypeError("SQLite fence lease serialization is forbidden.")
+
+    def __reduce_ex__(self, protocol):
+        raise TypeError("SQLite fence lease serialization is forbidden.")
+
+    def __getstate__(self):
+        raise TypeError("SQLite fence lease serialization is forbidden.")
+
+    def __setstate__(self, state):
+        raise TypeError("SQLite fence lease serialization is forbidden.")
 
 
 # Synchronization bookkeeping only.
@@ -409,6 +440,15 @@ class _OwnedSQLiteExclusiveContext:
         raise TypeError(
             "SQLite context serialization is forbidden."
         )
+
+    def __reduce__(self):
+        raise TypeError('SQLite context serialization is forbidden.')
+
+    def __getstate__(self):
+        raise TypeError('SQLite context serialization is forbidden.')
+
+    def __setstate__(self, state):
+        raise TypeError('SQLite context serialization is forbidden.')
 
 
 @dataclass(
