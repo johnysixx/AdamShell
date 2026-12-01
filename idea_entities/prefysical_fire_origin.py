@@ -485,6 +485,56 @@ class PrefysicalFireAlreadyBurningResult:
         }
 
 
+@dataclass(frozen=True, slots=True)
+class PrefysicalFireMaintenanceResult:
+
+    search_event: PrefysicalFireEvent
+    consumption_event: PrefysicalFireEvent
+
+    def __post_init__(self):
+        if not isinstance(
+            self.search_event,
+            PrefysicalFireEvent,
+        ):
+            raise TypeError("Invalid fuel search event.")
+
+        if not isinstance(
+            self.consumption_event,
+            PrefysicalFireEvent,
+        ):
+            raise TypeError("Invalid fuel consumption event.")
+
+        if (
+            self.search_event.name
+            != "prefysical_fuel_search_resolved"
+            or self.consumption_event.name
+            != "prefysical_eternal_fire_consumes_fuel"
+        ):
+            raise ValueError("Invalid maintenance event sequence.")
+
+        if (
+            self.consumption_event.logical_step
+            != self.search_event.logical_step + 1
+        ):
+            raise ValueError("Nonconsecutive maintenance events.")
+
+    @property
+    def fuel_exhausted(self):
+        return (
+            self.consumption_event.details["flame_state"]
+            == "embers"
+        )
+
+    def to_dict(self):
+        return {
+            "search_event": self.search_event.to_dict(),
+            "consumption_event": (
+                self.consumption_event.to_dict()
+            ),
+            "fuel_exhausted": self.fuel_exhausted,
+        }
+
+
 class PrefysicalFireOrigin:
 
     # Each attempt converts 5 % of the masculine
@@ -1039,6 +1089,433 @@ class PrefysicalFireOrigin:
             raise
 
         return event
+
+
+    def search_fuel(self, *, rng=None):
+        """Resolve another fuel search with the existing Serpent d20.
+
+        The hidden plan's effect count determines the number
+        of successful seekers. Quantum effect names retain
+        their existing meaning and are not executed here.
+        """
+
+        import math
+        import random
+
+        from core.entity.serpent_d20 import (
+            SerpentD20,
+            SerpentResolvedConsequence,
+        )
+
+        fire = self.eternal_fire
+
+        if (
+            not fire.actualized
+            or fire.state
+            is not EternalFirePotentialState.BURNING
+        ):
+            raise RuntimeError(
+                "Fuel search requires an existing fire."
+            )
+
+        if (
+            not self.fire_significance_understood
+            or self.state
+            is not PrefysicalFireOriginState
+            .FIRE_GUARDED_FUEL_SEARCH_ACTIVE
+        ):
+            raise RuntimeError(
+                "Fire maintenance roles are required."
+            )
+
+        if not any(
+            event.name == "prefysical_first_fuel_return"
+            for event in self.history
+        ):
+            raise RuntimeError(
+                "First fuel return must precede further searches."
+            )
+
+        guardian_name = "pazuzu_masculine_principle"
+        seeker_names = ("lilith", "serpent")
+
+        if (
+            self.roles.fire_guardian != guardian_name
+            or fire.guardian != guardian_name
+            or tuple(self.roles.fuel_seekers) != seeker_names
+            or tuple(fire.fuel_seekers) != seeker_names
+        ):
+            raise RuntimeError(
+                "Inconsistent fire maintenance roles."
+            )
+
+        guardian = self._masculine_principle()
+        world = self.universe.world
+
+        seekers = tuple(
+            world.get(name)
+            for name in seeker_names
+        )
+
+        if not all(
+            isinstance(actor, SocialEntity)
+            and actor.name == name
+            for actor, name in zip(seekers, seeker_names)
+        ):
+            raise TypeError(
+                "Fuel search requires canonical seekers."
+            )
+
+        if len({
+            id(guardian),
+            *(id(actor) for actor in seekers),
+        }) != 3:
+            raise ValueError(
+                "Fire participants must be distinct."
+            )
+
+        old_fuel = fire.fuel
+
+        if not all(
+            math.isfinite(value) and value >= 0.0
+            for value in (
+                old_fuel.dry_grass,
+                old_fuel.wood_sticks,
+                old_fuel.total,
+            )
+        ):
+            raise ValueError(
+                "Invalid current fire fuel."
+            )
+
+        if (
+            old_fuel.total <= 0.0
+            or fire.flame_state == "embers"
+        ):
+            raise RuntimeError(
+                "Ember recovery is not defined."
+            )
+
+        projection = world.get("idea_entities")
+
+        if (
+            not isinstance(projection, dict)
+            or "eternal_fire" not in projection
+        ):
+            raise RuntimeError(
+                "Idea fire projection unavailable."
+            )
+
+        die = self.serpent_d20
+
+        if not isinstance(die, SerpentD20):
+            raise TypeError(
+                "Existing SerpentD20 object required."
+            )
+
+        rng = random if rng is None else rng
+
+        getstate = getattr(rng, "getstate", None)
+        setstate = getattr(rng, "setstate", None)
+
+        reversible_rng = (
+            callable(getstate)
+            and callable(setstate)
+        )
+
+        rng_state = (
+            getstate()
+            if reversible_rng
+            else None
+        )
+
+        old_count = die.roll_count
+        old_public = tuple(die.public_history)
+        old_hidden = tuple(die._hidden_history)
+        old_resolutions = tuple(die.roll_resolver.history)
+
+        old_flame = fire.flame_state
+        old_projection = projection["eternal_fire"]
+        old_step = self.logical_step
+        old_history = tuple(self.history)
+
+        try:
+            # One existing public d20 roll.
+            public_roll = die.roll_publicly(
+                rng=rng,
+                universe_tick=None,
+            )
+
+            hidden = die.hidden_resolution_for(
+                public_roll.roll_id
+            )
+
+            if (
+                hidden is None
+                or hidden.value != public_roll.value
+                or hidden.resolved_consequences
+            ):
+                raise RuntimeError(
+                    "Invalid fresh hidden resolution."
+                )
+
+            effect_count = len(
+                hidden.possible_consequences
+            )
+
+            if not 0 <= effect_count <= 6:
+                raise RuntimeError(
+                    "Unsupported hidden effect count."
+                )
+
+            if effect_count <= 1:
+                found_by = ()
+
+            elif effect_count <= 3:
+                selected = rng.choice(seeker_names)
+
+                if selected not in seeker_names:
+                    raise RuntimeError(
+                        "Invalid fuel seeker selection."
+                    )
+
+                found_by = (selected,)
+
+            else:
+                found_by = seeker_names
+
+            added = len(found_by)
+
+            if added:
+                wood_after = (
+                    old_fuel.wood_sticks + float(added)
+                )
+
+                if (
+                    not math.isfinite(wood_after)
+                    or wood_after - old_fuel.wood_sticks
+                    != float(added)
+                ):
+                    raise ValueError(
+                        "Fuel addition is not representable."
+                    )
+
+                fire.set_fuel(
+                    EternalFireFuel(
+                        dry_grass=old_fuel.dry_grass,
+                        wood_sticks=wood_after,
+                        wood_added_by=guardian_name,
+                    )
+                )
+
+                fire.flame_state = "small"
+
+                self._refresh_eternal_fire_boundary()
+
+            event = self._event_object(
+                name="prefysical_fuel_search_resolved",
+                details={
+                    "public_roll": public_roll.to_dict(),
+                    "deliveries": tuple(
+                        (name, 1)
+                        for name in found_by
+                    ),
+                    "total_wood_added": added,
+                    "wood_before": old_fuel.wood_sticks,
+                    "wood_after": fire.fuel.wood_sticks,
+                    "added_by": (
+                        guardian_name if added else None
+                    ),
+                    "remaining_fuel": fire.fuel.to_dict(),
+                    "flame_state": fire.flame_state,
+                },
+            )
+
+            # Actual observed fuel result is associated
+            # with the same roll in its hidden history.
+            recorded = die.record_resolved_consequences(
+                public_roll.roll_id,
+                (
+                    SerpentResolvedConsequence(
+                        consequence="prefysical_fuel_search",
+                        result=event,
+                    ),
+                ),
+            )
+
+            if recorded is not hidden:
+                raise RuntimeError(
+                    "Fuel consequence was not recorded."
+                )
+
+        except BaseException:
+            fire.set_fuel(old_fuel)
+            fire.flame_state = old_flame
+
+            projection["eternal_fire"] = old_projection
+
+            self.logical_step = old_step
+            self.history[:] = old_history
+
+            die.roll_count = old_count
+            die.public_history[:] = old_public
+            die._hidden_history[:] = old_hidden
+
+            die.roll_resolver.history[:] = (
+                old_resolutions
+            )
+
+            if reversible_rng:
+                setstate(rng_state)
+
+            raise
+
+        return event
+
+
+    def maintenance_step(self, *, rng=None):
+        """One logical fuel search and consumption cycle."""
+
+        import random
+
+        rng = random if rng is None else rng
+
+        getstate = getattr(rng, "getstate", None)
+        setstate = getattr(rng, "setstate", None)
+
+        if (
+            not rng
+            or not callable(getstate)
+            or not callable(setstate)
+        ):
+            raise TypeError(
+                "Maintenance requires a reversible RNG."
+            )
+
+        fire = self.eternal_fire
+
+        if (
+            not fire.actualized
+            or fire.state
+            is not EternalFirePotentialState.BURNING
+        ):
+            raise RuntimeError(
+                "Maintenance requires an existing fire."
+            )
+
+        if (
+            fire.fuel.total <= 0.0
+            or fire.flame_state == "embers"
+        ):
+            raise RuntimeError(
+                "Ember recovery is not defined."
+            )
+
+        if self.universe is None:
+            raise RuntimeError(
+                "Maintenance requires Idea context."
+            )
+
+        projection = self.universe.world.get(
+            "idea_entities"
+        )
+
+        if (
+            not isinstance(projection, dict)
+            or "eternal_fire" not in projection
+        ):
+            raise RuntimeError(
+                "Idea fire projection unavailable."
+            )
+
+        rng_state = getstate()
+
+        die = self.serpent_d20
+
+        old_count = die.roll_count
+        old_public = tuple(die.public_history)
+        old_hidden = tuple(die._hidden_history)
+        old_resolutions = tuple(
+            die.roll_resolver.history
+        )
+
+        old_fuel = fire.fuel
+
+        old_fuel_values = (
+            old_fuel.dry_grass,
+            old_fuel.wood_sticks,
+            old_fuel.wood_added_by,
+        )
+
+        old_flame = fire.flame_state
+        old_consumption = fire.fuel_consumed_last_step
+
+        old_projection = projection["eternal_fire"]
+        old_step = self.logical_step
+        old_history = tuple(self.history)
+
+        try:
+            search_event = self.search_fuel(
+                rng=rng
+            )
+
+            consumption_event = self.advance_fire()
+
+            result = PrefysicalFireMaintenanceResult(
+                search_event=search_event,
+                consumption_event=consumption_event,
+            )
+
+            if die.roll_count != old_count + 1:
+                raise RuntimeError(
+                    "Maintenance requires exactly one roll."
+                )
+
+            if (
+                len(self.history)
+                != len(old_history) + 2
+                or self.history[-2] is not search_event
+                or self.history[-1] is not consumption_event
+            ):
+                raise RuntimeError(
+                    "Invalid maintenance history."
+                )
+
+        except BaseException:
+
+            (
+                old_fuel.dry_grass,
+                old_fuel.wood_sticks,
+                old_fuel.wood_added_by,
+            ) = old_fuel_values
+
+            fire.set_fuel(old_fuel)
+            fire.flame_state = old_flame
+
+            # Restore None as well as an earlier
+            # canonical consumption record.
+            fire._fuel_consumed_last_step = (
+                old_consumption
+            )
+
+            projection["eternal_fire"] = old_projection
+
+            self.logical_step = old_step
+            self.history[:] = old_history
+
+            die.roll_count = old_count
+            die.public_history[:] = old_public
+            die._hidden_history[:] = old_hidden
+
+            die.roll_resolver.history[:] = (
+                old_resolutions
+            )
+
+            setstate(rng_state)
+
+            raise
+
+        return result
 
 
     def advance_fire(

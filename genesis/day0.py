@@ -230,6 +230,43 @@ class GenesisDay0:
         return event
 
 
+    def search_fuel(self, *, rng=None):
+        """Continue fuel maintenance in Idea Universe."""
+
+        if not self.eternal_fire_exists:
+            raise RuntimeError(
+                "The Eternal Fire does not yet exist."
+            )
+
+        event = self.fire_origin.search_fuel(
+            rng=rng
+        )
+
+        self.history.append(event)
+
+        return event
+
+
+    def maintenance_step(self, *, rng=None):
+        """Advance the existing Idea fire maintenance."""
+
+        if not self.eternal_fire_exists:
+            raise RuntimeError(
+                "The Eternal Fire does not yet exist."
+            )
+
+        result = self.fire_origin.maintenance_step(
+            rng=rng
+        )
+
+        self.history.extend((
+            result.search_event,
+            result.consumption_event,
+        ))
+
+        return result
+
+
     def advance_fire(
         self
     ):
