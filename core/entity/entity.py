@@ -3,6 +3,9 @@ from core.entity.components import SpatialComponent
 from core.entity.entity_presence_state import (
     EntityPresenceState,
 )
+from core.entity.entity_time_position import (
+    EntityTimePosition,
+)
 
 
 class Entity:
@@ -25,6 +28,27 @@ class Entity:
 
         self.spatial = SpatialComponent()
 
+
+    @property
+    def time_position(self):
+        return getattr(
+            self,
+            "_time_position",
+            None,
+        )
+
+    @time_position.setter
+    def time_position(self, value):
+        if (
+            value is not None
+            and type(value) is not EntityTimePosition
+        ):
+            raise TypeError(
+                "Entity time position requires "
+                "EntityTimePosition or None."
+            )
+
+        self._time_position = value
 
     @property
     def presence_state(self):
@@ -57,6 +81,21 @@ class Entity:
         )
 
     def tick(self, universe):
+
+        position = self.time_position
+
+        if position is not None:
+            if position.layer != getattr(
+                self,
+                "current_layer",
+                None,
+            ):
+                raise RuntimeError(
+                    "Entity time position does not "
+                    "match current presence."
+                )
+
+            self.time_position = position.advance()
 
         self.age += 1
 

@@ -1,8 +1,27 @@
 from copy import deepcopy
+from dataclasses import dataclass
 
 from library.god_book_library_status import (
     GodBookLibraryStatus,
 )
+
+
+@dataclass(frozen=True, slots=True)
+class BookCatalogEntry:
+    """One written title in the Book Catalogue."""
+
+    title: str
+
+    def __post_init__(self):
+        if type(self.title) is not str:
+            raise TypeError(
+                "Book title must be a string."
+            )
+
+        if not self.title.strip():
+            raise ValueError(
+                "Book title cannot be empty."
+            )
 
 
 class GodBook:
@@ -75,6 +94,11 @@ class GodBook:
         self,
         entry
     ):
+        if type(entry) is BookCatalogEntry:
+            self.entries.append(entry)
+            return
+
+        # Preserve the existing historical entry API.
         self.entries.append(
             deepcopy(dict(entry))
         )

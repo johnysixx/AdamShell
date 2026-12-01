@@ -86,6 +86,14 @@ from .fridge import BarFridge
 from .reservoirs import BarEnergyReservoir, BarEntropyReservoir
 from .service_rules import BarServiceRules
 from .bar_payment_kind import BarPaymentKind
+from .bar_visit_state import BarVisitRegistry
+from .bar_visit_lifecycle import (
+    admit_accounted,
+    eject_accounted,
+    existing_accounted_visit,
+    prepare_departure,
+    return_to_source,
+)
 from .back_room import BackRoom
 from .glass_shelf import GlassShelf
 from .bottle_shelf import BottleShelf
@@ -130,6 +138,8 @@ class MeetingPlace:
         self.cat_guest_incidents = []
         self.guest_visit_history = {}
         self.regular_guests = set()
+        self.bar_visits = BarVisitRegistry()
+        self._visit_transition_in_progress = False
         self.back_room_black_box = BackRoomBlackBox()
         self.bar_clock = BarClock()
         self.cronenberg_area = CronenbergArea(state='lemon_courtyard', location='behind_bar', tree=True, tree_type='lemon_tree', lemons_visible=True, bench=True)
@@ -239,7 +249,61 @@ class MeetingPlace:
     def is_regular_guest(self, guest_name):
         return guest_name in self.regular_guests
 
-    def add_entity(self, entity):
+    def add_entity(
+        self,
+        entity,
+        *,
+        time_conversion=None,
+    ):
+        current = existing_accounted_visit(
+            self,
+            entity,
+            time_conversion,
+        )
+
+        if current is not None:
+            return current
+
+        if time_conversion is not None:
+            return admit_accounted(
+                self,
+                entity,
+                time_conversion,
+            )
+
+        return self._add_entity_legacy(entity)
+
+    def settle_guest_departure(
+        self,
+        entity,
+        *,
+        visit_id,
+    ):
+        return prepare_departure(
+            self,
+            entity,
+            visit_id=visit_id,
+        )
+
+    def return_guest_to_source(
+        self,
+        entity,
+        *,
+        visit_id,
+    ):
+        return return_to_source(
+            self,
+            entity,
+            visit_id=visit_id,
+        )
+
+    def _eject_accounted_guest(self, entity):
+        return eject_accounted(
+            self,
+            entity,
+        )
+
+    def _add_entity_legacy(self, entity):
         if isinstance(entity, dict):
             raise TypeError('MeetingPlace accepts object entities only.')
         entity_name = self._get_entity_name(entity)
@@ -263,6 +327,12 @@ class MeetingPlace:
             if callable(react):
                 react(universe=self.universe, event='entry_denied', source='bouncer')
             return
+        return self._admit_entity(
+            entity,
+            entity_name,
+        )
+
+    def _admit_entity(self, entity, entity_name):
         self.bartender.prepare_for_guest()
         self.entities.append(entity)
         entity.current_layer = 'meeting_place'

@@ -93,6 +93,21 @@ class Bouncer(SocialMixin):
         return False
 
     def eject(self, entity):
+        accounted = getattr(
+            self,
+            "_accounted_eject",
+            None,
+        )
+
+        if callable(accounted):
+            result = accounted(entity)
+
+            if result is not None:
+                return result
+
+        return self._eject_unaccounted(entity)
+
+    def _eject_unaccounted(self, entity):
         entity_name = self._get_entity_name(entity)
         if entity_name is None:
             return False

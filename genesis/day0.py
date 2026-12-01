@@ -209,6 +209,27 @@ class GenesisDay0:
 
         return result
 
+    def return_first_fuel(self):
+        """Continue the established prefysical fire story."""
+
+        if not self.eternal_fire_exists:
+            raise RuntimeError(
+                "The Eternal Fire does not yet exist."
+            )
+
+        event = (
+            self.fire_origin.return_first_fuel()
+        )
+
+        if not any(
+            item is event
+            for item in self.history
+        ):
+            self.history.append(event)
+
+        return event
+
+
     def advance_fire(
         self
     ):

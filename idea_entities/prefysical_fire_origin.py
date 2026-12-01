@@ -870,6 +870,177 @@ class PrefysicalFireOrigin:
             }
         )
 
+    def return_first_fuel(self):
+        """Publish the first return of Lilith and Serpent.
+
+        Each seeker brings one small dry stick.
+        The guardian adds both sticks to the existing fire.
+
+        This is a one-time story event, not an unlimited
+        fuel-generation operation.
+        """
+
+        event_name = (
+            "prefysical_first_fuel_return"
+        )
+
+        for event in self.history:
+            if event.name == event_name:
+                return event
+
+        fire = self.eternal_fire
+
+        if (
+            not fire.actualized
+            or fire.state
+            is not EternalFirePotentialState.BURNING
+        ):
+            raise RuntimeError(
+                "First fuel requires an existing fire."
+            )
+
+        if (
+            not self.fire_significance_understood
+            or self.state
+            is not PrefysicalFireOriginState
+            .FIRE_GUARDED_FUEL_SEARCH_ACTIVE
+        ):
+            raise RuntimeError(
+                "Fire guardian and fuel seekers "
+                "must first be established."
+            )
+
+        guardian_name = (
+            "pazuzu_masculine_principle"
+        )
+
+        seeker_names = (
+            "lilith",
+            "serpent",
+        )
+
+        if (
+            self.roles.fire_guardian != guardian_name
+            or fire.guardian != guardian_name
+            or tuple(self.roles.fuel_seekers)
+            != seeker_names
+            or tuple(fire.fuel_seekers)
+            != seeker_names
+        ):
+            raise RuntimeError(
+                "Inconsistent fire maintenance roles."
+            )
+
+        if self.universe is None:
+            raise RuntimeError(
+                "First fuel requires Idea context."
+            )
+
+        guardian = self._masculine_principle()
+
+        world = self.universe.world
+
+        seekers = tuple(
+            world.get(name)
+            for name in seeker_names
+        )
+
+        if not all(
+            isinstance(actor, SocialEntity)
+            and actor.name == name
+            for actor, name in zip(
+                seekers,
+                seeker_names,
+            )
+        ):
+            raise TypeError(
+                "First fuel requires canonical "
+                "Lilith and Serpent objects."
+            )
+
+        if len({
+            id(guardian),
+            *(id(actor) for actor in seekers),
+        }) != 3:
+            raise ValueError(
+                "Fire participants must be distinct."
+            )
+
+        old_fuel = fire.fuel
+
+        # No new law of extinction or reignition is
+        # inferred from the existing embers state.
+        if (
+            old_fuel.total <= 0.0
+            or fire.flame_state == "embers"
+        ):
+            raise RuntimeError(
+                "Ember recovery is not defined."
+            )
+
+        projection = world.get(
+            "idea_entities"
+        )
+
+        if (
+            not isinstance(projection, dict)
+            or "eternal_fire" not in projection
+        ):
+            raise RuntimeError(
+                "Idea fire projection unavailable."
+            )
+
+        new_fuel = EternalFireFuel(
+            dry_grass=old_fuel.dry_grass,
+            wood_sticks=old_fuel.wood_sticks + 2.0,
+            wood_added_by=guardian_name,
+        )
+
+        old_flame_state = fire.flame_state
+        old_projection = projection["eternal_fire"]
+        old_step = self.logical_step
+        old_history = tuple(self.history)
+
+        try:
+            fire.set_fuel(new_fuel)
+            fire.flame_state = "small"
+
+            self._refresh_eternal_fire_boundary()
+
+            event = self._event_object(
+                name=event_name,
+                details={
+                    "deliveries": (
+                        ("lilith", 1),
+                        ("serpent", 1),
+                    ),
+                    "material": "small_dry_wood_stick",
+                    "added_by": guardian_name,
+                    "wood_before": (
+                        old_fuel.wood_sticks
+                    ),
+                    "wood_after": (
+                        new_fuel.wood_sticks
+                    ),
+                    "total_wood_added": 2,
+                    "remaining_fuel": (
+                        new_fuel.to_dict()
+                    ),
+                    "flame_state": "small",
+                },
+            )
+
+        except BaseException:
+            fire.set_fuel(old_fuel)
+            fire.flame_state = old_flame_state
+            projection["eternal_fire"] = old_projection
+            self.logical_step = old_step
+            self.history[:] = old_history
+            raise
+
+        return event
+
+
     def advance_fire(
         self
     ):
