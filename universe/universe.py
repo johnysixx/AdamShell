@@ -350,21 +350,143 @@ class Universe:
         return self.tick_universe()
 
     def add_entity(self, entity):
-        entity.universe = self
-        self.entities.append(entity)
-        UniverseLogger.event(f'New entity added: {entity.name}')
-        entity_type = getattr(entity, 'type', None)
-        meeting_place = getattr(self, 'meeting_place', None)
-        if meeting_place is None:
+        # Registration ownership is distinct from current
+        # presence, native world and the entity's local time.
+        missing = object()
+        previous_owner = getattr(entity, "universe", missing)
+
+        if (
+            previous_owner is not missing
+            and previous_owner is not None
+            and previous_owner is not self
+        ):
+            raise ValueError(
+                "Entity belongs to a different Universe."
+            )
+
+        registry = self.entities
+        previous_entities = tuple(registry)
+
+        # Python object identity, never display-name equality
+        # or domain-specific value equality.
+        if any(item is entity for item in previous_entities):
+            if previous_owner is not self:
+                raise ValueError(
+                    "Registered entity has inconsistent ownership."
+                )
             return
-        if entity_type == 'cat':
-            meeting_place.glass_shelf.appear_shared_glass(kind='beer_mug')
-        elif entity_type == 'cronenberg':
-            meeting_place.glass_shelf.appear_shared_glass(kind='shot_glass')
-        profile = getattr(entity, 'profile', None)
-        decision = meeting_place.bar_entity_policy.resolve(profile=profile, technical_name=entity.name)
-        entity.bar_policy = decision
-        meeting_place.glass_shelf.register_policy_decision(decision)
+
+        previous_policy = getattr(
+            entity, "bar_policy", missing
+        )
+
+        meeting_place = getattr(
+            self, "meeting_place", None
+        )
+
+        shelf = (
+            meeting_place.glass_shelf
+            if meeting_place is not None
+            else None
+        )
+
+        # Capture the actual registration-owned glass
+        # collections without copying domain objects.
+        shelf_state = []
+
+        if shelf is not None:
+            for name in (
+                "personal_glasses",
+                "reserved_glasses",
+                "shared_glasses",
+            ):
+                collection = getattr(shelf, name, missing)
+
+                if collection is missing:
+                    continue
+
+                if isinstance(collection, dict):
+                    contents = tuple(collection.items())
+                elif isinstance(collection, list):
+                    contents = tuple(collection)
+                else:
+                    raise TypeError(
+                        "Invalid glass shelf collection: "
+                        + name
+                    )
+
+                shelf_state.append(
+                    (name, collection, contents)
+                )
+
+        try:
+            entity.universe = self
+            registry.append(entity)
+
+            entity_type = getattr(entity, "type", None)
+
+            if meeting_place is not None:
+                if entity_type == "cat":
+                    shelf.appear_shared_glass(
+                        kind="beer_mug"
+                    )
+                elif entity_type == "cronenberg":
+                    shelf.appear_shared_glass(
+                        kind="shot_glass"
+                    )
+
+                profile = getattr(entity, "profile", None)
+
+                decision = (
+                    meeting_place.bar_entity_policy.resolve(
+                        profile=profile,
+                        technical_name=entity.name,
+                    )
+                )
+
+                entity.bar_policy = decision
+                shelf.register_policy_decision(decision)
+
+            UniverseLogger.event(
+                f"New entity added: {entity.name}"
+            )
+
+        except BaseException:
+            # Restore collection identities and membership.
+            for name, collection, contents in shelf_state:
+                if isinstance(collection, dict):
+                    dict.clear(collection)
+                    dict.update(collection, contents)
+                else:
+                    list.__setitem__(
+                        collection, slice(None), contents
+                    )
+
+                if getattr(shelf, name, missing) is not collection:
+                    setattr(shelf, name, collection)
+
+            list.__setitem__(
+                registry, slice(None), previous_entities
+            )
+
+            if self.entities is not registry:
+                self.entities = registry
+
+            # Restore absent attributes as absent, and
+            # existing values by their original identity.
+            for name, previous in (
+                ("bar_policy", previous_policy),
+                ("universe", previous_owner),
+            ):
+                current = getattr(entity, name, missing)
+
+                if previous is missing:
+                    if current is not missing:
+                        delattr(entity, name)
+                elif current is not previous:
+                    setattr(entity, name, previous)
+
+            raise
 
     def update_physics(self):
         self.last_classical_entropy_delta = len(self.entities) * 0.01
