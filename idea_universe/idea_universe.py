@@ -1,4 +1,10 @@
 from idea_universe.idea_universe_state import IdeaUniverseState
+from universe.local_time_schedule import (
+    idea_entity_tick_allowed,
+)
+from universe.universe_phase_transaction import (
+    UniversePhaseTransaction,
+)
 from idea_universe.primordial_identity_cursor import (
     PrimordialIdentityCursor,
 )
@@ -284,13 +290,69 @@ class IdeaUniverse:
             self.idea_universe_state
         )
 
-    def tick(self):
-        self.tick_count += 1
+    def tick(self, *, _dispatched=None):
+        # Keep a stable dispatch inventory for this local
+        # tick and avoid duplicate legacy memberships.
+        candidates = tuple(self.entities)
 
-        if self.primordial_nebula is not None:
-            self.primordial_nebula.tick()
+        def advance():
+            self.tick_count += 1
 
-        return self.tick_count
+            if self.primordial_nebula is not None:
+                self.primordial_nebula.tick()
+
+            seen = set()
+
+            for entity in candidates:
+                identity = id(entity)
+
+                if identity in seen:
+                    continue
+
+                seen.add(identity)
+
+                if not any(
+                    item is entity
+                    for item in self.entities
+                ):
+                    continue
+
+                if not idea_entity_tick_allowed(
+                    entity, self.universe
+                ):
+                    continue
+
+                if _dispatched is not None:
+                    if identity in _dispatched:
+                        continue
+
+                    _dispatched[identity] = entity
+
+                # The existing base Entity tick still uses
+                # Root Universe runtime services. Its clock
+                # authority is this Idea Universe tick.
+                entity.tick(self.universe)
+
+            return self.tick_count
+
+        if not any(
+            idea_entity_tick_allowed(
+                entity, self.universe
+            )
+            for entity in candidates
+        ):
+            # Preserve the existing direct tick behavior
+            # when no migrated entity is dispatched.
+            return advance()
+
+        # A direct Idea tick must also be transactional,
+        # not only a tick called by the Root scheduler.
+        return UniversePhaseTransaction.execute(
+            self.universe,
+            "idea_universe",
+            advance,
+            target=self,
+        )
 
     def create_primordial_star(self):
         if not self.stellar_epoch_started:

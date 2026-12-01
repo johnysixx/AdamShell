@@ -1,4 +1,14 @@
 from core.entity.components import SpatialVector3
+from universe.local_time_schedule import (
+    root_entity_tick_allowed,
+    uses_base_entity_tick,
+)
+from core.entity.entity_presence_state import (
+    LocalTimeAuthority,
+)
+from universe.reference_time_dispatch import (
+    advance_reference_tick,
+)
 from core.entity.social_entity import _entity_attr_setdefault
 from lifecycle import LifeCycleSystem
 from cats.cat_lifecycle import CatLifeCycleHandler
@@ -136,6 +146,8 @@ class Universe:
         self.entropy = 0
         self.pressure = 0
         self.universe_tick = 0
+        self._local_time_schedule = None
+        self._reference_tick_in_progress = False
         self.universe_history = []
         self.energy_pool = 100
         self.last_pressure_cost = 0.0
@@ -1343,12 +1355,44 @@ class Universe:
         self.active_cronenberg_pair_encounters = current_encounters
         return detected_events
 
-    def tick_entities(self):
+    def tick_entities(
+        self,
+        *,
+        _local_authority=None,
+        _dispatched=None,
+    ):
+        if _local_authority not in (
+            None,
+            LocalTimeAuthority.ROOT_UNIVERSE,
+            LocalTimeAuthority.PHYSICAL_UNIVERSE,
+        ):
+            raise ValueError(
+                "Unsupported entity phase authority."
+            )
+
+        physical_phase = (
+            _local_authority
+            is LocalTimeAuthority.PHYSICAL_UNIVERSE
+        )
+
         results = []
 
         for entity in list(
             self.entities
         ):
+            if not root_entity_tick_allowed(entity):
+                continue
+
+            if _local_authority is not None:
+                explicit_physical = (
+                    uses_base_entity_tick(entity)
+                    and entity.presence_state.time_authority
+                    is LocalTimeAuthority.PHYSICAL_UNIVERSE
+                )
+
+                if physical_phase != explicit_physical:
+                    continue
+
             if not getattr(
                 entity,
                 "active",
@@ -1367,6 +1411,14 @@ class Universe:
             ):
                 continue
 
+            if _dispatched is not None:
+                identity = id(entity)
+
+                if identity in _dispatched:
+                    continue
+
+                _dispatched[identity] = entity
+
             entity_name = getattr(
                 entity,
                 "name",
@@ -1375,7 +1427,11 @@ class Universe:
 
             result = (
                 self._run_tick_operation(
-                    phase="entities",
+                    phase=(
+                        "physical_entities"
+                        if physical_phase
+                        else "entities"
+                    ),
                     operation=(
                         lambda current_universe, _entity=entity, _tick=tick:
                             EntityTickTransaction.execute(
@@ -1397,6 +1453,9 @@ class Universe:
             results.append(
                 result
             )
+
+        if physical_phase:
+            return tuple(results)
 
         encounters = (
             self._run_tick_operation(
@@ -1569,7 +1628,20 @@ class Universe:
             source_operation="tick",
         )
 
+    @property
+    def local_time_schedule(self):
+        return self._local_time_schedule
+
+    def tick_reference(self, *, advance_bar=False):
+        return advance_reference_tick(
+            self,
+            advance_bar=advance_bar,
+        )
+
     def tick_universe(self):
+        if self._local_time_schedule is not None:
+            return self.tick_reference()
+
         self.universe_tick += 1
 
         phases = []

@@ -1,5 +1,8 @@
 from core.entities.ability_set import AbilitySet
 from core.entity.components import SpatialComponent
+from core.entity.entity_presence_state import (
+    EntityPresenceState,
+)
 
 
 class Entity:
@@ -22,6 +25,10 @@ class Entity:
 
         self.spatial = SpatialComponent()
 
+
+    @property
+    def presence_state(self):
+        return EntityPresenceState.from_entity(self)
 
     @property
     def position(self):
