@@ -667,6 +667,20 @@ class Universe:
         box_id=None,
         observer=None,
     ):
+        # Shared Day0 manifestations require a real
+        # symbolic quantum coordinate from their birth.
+        if (
+            position is None
+            and getattr(self, "day0_canonical_cats", None)
+                is not None
+            and source in (
+                "day0_fire_ignition",
+                "day0_guardian_fire_maintenance",
+                "serpent_d20_hidden_roll",
+            )
+        ):
+            position = SpatialVector3.zero()
+
         cats = getattr(self, 'cats_layer', None)
         if cats is None:
             cats = Cats(self)

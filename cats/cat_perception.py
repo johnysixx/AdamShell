@@ -348,6 +348,10 @@ class CatPerception:
         for candidate in self.cats_layer.cats:
             if candidate is cat:
                 continue
+
+            if candidate.current_layer != cat.current_layer:
+                continue
+
             candidate_position = candidate.position
             if candidate_position is None:
                 continue

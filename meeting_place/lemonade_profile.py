@@ -443,9 +443,7 @@ class LemonadeBatchProfile:
                 "quantum_links",
                 [],
             ):
-                target_id = link.get(
-                    "target_id"
-                )
+                target_id = link.target_id
 
                 if target_id not in by_id:
                     continue
@@ -471,25 +469,17 @@ class LemonadeBatchProfile:
                         "quantum_links",
                         [],
                     )
-                    if reverse_link.get(
-                        "target_id"
-                    ) == cronenberg.id
+                    if reverse_link.target_id == cronenberg.id
                 ]
 
                 forward_strength = float(
-                    link.get(
-                        "strength",
-                        0.0,
-                    )
+                    link.strength
                 )
 
                 reverse_strength = max(
                     (
                         float(
-                            reverse_link.get(
-                                "strength",
-                                0.0,
-                            )
+                            reverse_link.strength
                         )
                         for reverse_link
                         in reverse_links
@@ -506,11 +496,9 @@ class LemonadeBatchProfile:
                 )
 
                 link_types = {
-                    link.get("link_type"),
+                    link.link_type,
                     *[
-                        reverse_link.get(
-                            "link_type"
-                        )
+                        reverse_link.link_type
                         for reverse_link
                         in reverse_links
                     ],

@@ -208,10 +208,24 @@ class D20Registry:
         self.artifacts.remove(artifact)
         return True
 
+    def _rotation_candidates(self):
+        return [
+            artifact
+            for artifact in self.artifacts
+            if getattr(
+                artifact,
+                "_vial_only_autonomy",
+                False,
+            ) is not True
+        ]
+
+
     def rotate_random(self, rng=None):
         rng = rng or random
 
-        if not self.artifacts:
+        candidates = self._rotation_candidates()
+
+        if not candidates:
             return D20RotationEvent(
                 scope="random",
                 rotated_count=0,
@@ -220,7 +234,7 @@ class D20Registry:
             )
 
         artifact = rng.choice(
-            self.artifacts
+            candidates
         )
 
         result = self._rotate(
@@ -251,7 +265,7 @@ class D20Registry:
         results = []
         artifact_names = []
 
-        for artifact in list(self.artifacts):
+        for artifact in self._rotation_candidates():
             artifact_names.append(
                 self._artifact_name(artifact)
             )
@@ -288,7 +302,7 @@ class D20Registry:
     ):
         matches = [
             artifact
-            for artifact in self.artifacts
+            for artifact in self._rotation_candidates()
             if getattr(
                 artifact,
                 "location",

@@ -448,6 +448,30 @@ class SerpentConsequenceExecutor:
         serpent_d20,
         roll_id
     ):
+        runtime = getattr(
+            self.universe,
+            "_day0_serpent_execution",
+            None,
+        )
+
+        if runtime is not None:
+            return runtime.execute(
+                serpent_d20,
+                roll_id,
+            )
+
+        return self._execute_hidden_plan(
+            serpent_d20,
+            roll_id,
+        )
+
+    def _execute_hidden_plan(
+        self,
+        serpent_d20,
+        roll_id,
+        *,
+        preserve_existing=False,
+    ):
         hidden = serpent_d20.hidden_resolution_for(
             roll_id
         )
@@ -456,6 +480,12 @@ class SerpentConsequenceExecutor:
             raise ValueError(
                 f"Unknown Serpent roll: {roll_id}"
             )
+
+        previously_resolved = (
+            tuple(hidden.resolved_consequences)
+            if preserve_existing
+            else ()
+        )
 
         planned = list(
             hidden.possible_consequences
@@ -488,7 +518,10 @@ class SerpentConsequenceExecutor:
 
         serpent_d20.record_resolved_consequences(
             roll_id=roll_id,
-            resolved_consequences=resolved
+            resolved_consequences=(
+                *previously_resolved,
+                *resolved,
+            )
         )
 
         event = SerpentConsequencesExecutedEvent(
@@ -582,6 +615,15 @@ class SerpentConsequenceExecutor:
             f"serpent_cat_"
             f"{uuid.uuid4().hex[:8]}"
         )
+
+        runtime = getattr(
+            self.universe,
+            "_day0_serpent_execution",
+            None,
+        )
+
+        if runtime is not None:
+            runtime.validate_new_cat_name(name)
 
         manifestation = (
             self.universe.manifest_cat(

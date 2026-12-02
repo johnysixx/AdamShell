@@ -228,6 +228,18 @@ class Cats:
         self.universe.world['cats_state'] = self.cats_state
 
     def create_cat(self, name, color, fur_length, pattern='solid', eye_color='green', sex='female', origin='manual_creation'):
+        canonical_births = getattr(
+            self.universe,
+            "day0_canonical_cats",
+            None,
+        )
+
+        if canonical_births is not None:
+            canonical_births.authorize_cat_creation(
+                name,
+                self,
+            )
+
         if color not in self.allowed_colors:
             UniverseLogger.event(f'CAT CREATION DENIED: invalid color {color}')
             return None

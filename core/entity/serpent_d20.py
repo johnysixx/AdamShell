@@ -64,6 +64,23 @@ class SerpentD20PublicRollEvent:
 
 
 @dataclass(slots=True, frozen=True)
+class SerpentD20SecretRollInput(
+    SerpentD20PublicRollEvent
+):
+    """Internal resolver input; never a public event."""
+
+    name: str = field(
+        default="serpent_d20_secret_roll",
+        init=False,
+    )
+
+    visibility: str = field(
+        default="universe_only",
+        init=False,
+    )
+
+
+@dataclass(slots=True, frozen=True)
 class SerpentResolvedConsequence:
     consequence: str
     result: object
@@ -232,6 +249,11 @@ class SerpentD20:
         rng=None,
         universe_tick=None
     ):
+        if getattr(self, "_sealed_vial", None) is not None:
+            raise RuntimeError(
+                "Public roll unavailable while sealed in vial."
+            )
+
         rng = rng or random
 
         self.roll_count += 1
@@ -290,13 +312,118 @@ class SerpentD20:
         # Volající dostane pouze veřejnou událost.
         return public_event
 
+    def _roll_in_vial(self, vial, *, rng=None):
+        """One private rotation of this original object."""
+
+        if (
+            getattr(self, "_sealed_vial", None)
+            is not vial
+            or vial is None
+            or vial.dice is not self
+            or self.location != "dice_vial"
+            or vial.container.state != "sealed"
+            or vial.medium.type != "glowing_oily_liquid"
+        ):
+            raise RuntimeError(
+                "Secret rotation requires the sealed liquid vial."
+            )
+
+        rng = random if rng is None else rng
+
+        getstate = getattr(rng, "getstate", None)
+        setstate = getattr(rng, "setstate", None)
+
+        if (
+            not rng
+            or not callable(getstate)
+            or not callable(setstate)
+        ):
+            raise TypeError(
+                "Secret rotation requires reversible RNG."
+            )
+
+        rng_state = getstate()
+
+        old_public = tuple(self.public_history)
+        old_count = self.roll_count
+        old_hidden = tuple(self._hidden_history)
+        old_resolutions = tuple(
+            self.roll_resolver.history
+        )
+
+        try:
+            roll_input = SerpentD20SecretRollInput(
+                roll_id=(
+                    "serpent_secret_roll_"
+                    + uuid.uuid4().hex
+                ),
+                roller="universe",
+                die=self.name,
+                value=rng.randint(1, self.sides),
+                roll_number=len(old_hidden) + 1,
+                universe_tick=None,
+            )
+
+            plan = self.roll_resolver.resolve(
+                public_roll=roll_input,
+                rng=rng,
+            )
+
+            hidden = SerpentD20HiddenResolutionEvent(
+                roll_id=roll_input.roll_id,
+                value=roll_input.value,
+                fire_threshold_reached=(
+                    roll_input.value > self.fire_threshold
+                ),
+                possible_consequences=(
+                    plan.selected_effects
+                ),
+                intensity=plan.intensity.value,
+                all_effects_triggered=(
+                    plan.all_effects_triggered
+                ),
+            )
+
+            self.record_hidden_resolution(hidden)
+
+            if (
+                tuple(self.public_history) != old_public
+                or self.roll_count != old_count
+            ):
+                raise RuntimeError(
+                    "Secret rotation leaked into public history."
+                )
+
+        except BaseException:
+
+            self.public_history[:] = old_public
+            self.roll_count = old_count
+            self._hidden_history[:] = old_hidden
+
+            self.roll_resolver.history[:] = (
+                old_resolutions
+            )
+
+            setstate(rng_state)
+
+            raise
+
+        return hidden
+
+
     def record_public_roll(
         self,
         event,
     ):
-        if not isinstance(
-            event,
-            SerpentD20PublicRollEvent,
+        if (
+            not isinstance(
+                event,
+                SerpentD20PublicRollEvent,
+            )
+            or isinstance(
+                event,
+                SerpentD20SecretRollInput,
+            )
         ):
             raise TypeError(
                 "Serpent D20 public history "

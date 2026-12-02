@@ -73,7 +73,11 @@ from .bar_counter import BarCounter
 from .bouncer import Bouncer
 from .bar_blacklist import BarBlacklist
 from .bar_incident_book import BarIncidentBook
-from .dice_vial import DiceVial
+from .dice_vial import (
+    DiceVial,
+    SerpentDiceVial,
+    SerpentD20PlacedInVialEvent,
+)
 from .dice_box import DiceBox
 from .pazuzu_birth_dice_resonance_state import (
     PazuzuBirthDiceResonanceAlreadyTriggeredResult,
@@ -129,7 +133,18 @@ from .bar_objects import (
 class MeetingPlace:
     BAR_HALF_YEAR_DAYS = 180
 
-    def __init__(self, universe):
+    def __init__(
+        self,
+        universe,
+        *,
+        defer_dice_vial=False,
+    ):
+        if type(defer_dice_vial) is not bool:
+            raise TypeError(
+                "defer_dice_vial must be boolean."
+            )
+
+        self._defer_dice_vial = defer_dice_vial
         self.universe = universe
         self.universe.meeting_place = self
         self.entities = []
@@ -151,8 +166,13 @@ class MeetingPlace:
         self.glass_shelf = GlassShelf()
         self.bottle_shelf = BottleShelf()
         self.bar_entity_policy = BarEntityPolicy()
-        self.dice_vial = DiceVial()
-        self.universe.d20_registry.register(self.dice_vial)
+        self.dice_vial = None
+
+        if not self._defer_dice_vial:
+            self.dice_vial = DiceVial()
+            self.universe.d20_registry.register(
+                self.dice_vial
+            )
         self.dice_box = DiceBox()
         self.aroma_foundations = AromaFoundations(self.universe)
         self.raspberry_rum = self.aroma_foundations.get_mixture('raspberry_rum')
@@ -190,9 +210,176 @@ class MeetingPlace:
         self.kitten_growth = KittenGrowth(universe)
         self.access = MeetingPlaceAccess(from_layers=['eden', 'library', 'quantum_layer'], exit_to=['library', 'quantum_layer'], root_universe=False)
         self.permissions = MeetingPlacePermissions(god='enter', serpent='enter', pazuzu='enter', classical_probe_debug_entity='enter')
-        self.state = MeetingPlaceState(type='meeting_layer', state='initialized', access=self.access, permissions=self.permissions, entities=self.entities, bar_counter=self.bar_counter.name, hidden_story_book=self.bar_counter.hidden_story_book.name, bar_cloth=self.bar_counter.bar_cloth, milk_bowl=self.bar_counter.milk_bowl, dice_vial=self.dice_vial.public_state, dice_box=self.dice_box.public_state, fridge=self.fridge.public_state, drink_menu=self.drink_menu, ambient_aroma=self.ambient_aroma, energy_reservoir=self.energy_reservoir.public_state, entropy_reservoir=self.entropy_reservoir.public_state, geometry_terminal=self.geometry_terminal.public_state, back_room=self.back_room.public_state, back_room_black_box=self.back_room_black_box.public_state, terminals=self.terminals.terminals, bouncer=self.bouncer.name, service_rules='bar_service_rules', entropy_terminal=self.entropy_terminal, bartender=self.bartender.name)
+        self.state = MeetingPlaceState(type='meeting_layer', state='initialized', access=self.access, permissions=self.permissions, entities=self.entities, bar_counter=self.bar_counter.name, hidden_story_book=self.bar_counter.hidden_story_book.name, bar_cloth=self.bar_counter.bar_cloth, milk_bowl=self.bar_counter.milk_bowl, dice_vial=(None if self.dice_vial is None else self.dice_vial.public_state), dice_box=self.dice_box.public_state, fridge=self.fridge.public_state, drink_menu=self.drink_menu, ambient_aroma=self.ambient_aroma, energy_reservoir=self.energy_reservoir.public_state, entropy_reservoir=self.entropy_reservoir.public_state, geometry_terminal=self.geometry_terminal.public_state, back_room=self.back_room.public_state, back_room_black_box=self.back_room_black_box.public_state, terminals=self.terminals.terminals, bouncer=self.bouncer.name, service_rules='bar_service_rules', entropy_terminal=self.entropy_terminal, bartender=self.bartender.name)
         self.universe.world['meeting_place'] = self.state.to_dict()
         UniverseLogger.boot('MEETING PLACE INITIALIZED')
+
+    def install_serpent_d20(self, serpent):
+        """Install the existing die during the private opening."""
+
+        if (
+            not self._defer_dice_vial
+            or self.dice_vial is not None
+        ):
+            raise RuntimeError(
+                "Canonical vial installation unavailable."
+            )
+
+        if (
+            not getattr(
+                self.bartender,
+                "shift_active",
+                False,
+            )
+            or self.bar_clock.day != 0
+            or len(self.entities) != 1
+            or self.entities[0] is not serpent
+            or self.universe.world.get("serpent") is not serpent
+            or serpent.name != "serpent"
+            or serpent.current_layer != "meeting_place"
+        ):
+            raise RuntimeError(
+                "Installation requires Serpent alone in first shift."
+            )
+
+        ideas = self.universe.idea_entities
+        die = ideas.serpent_d20
+
+        registry = self.universe.d20_registry
+
+        matches = [
+            artifact
+            for artifact in registry.artifacts
+            if getattr(artifact, "name", None)
+            in ("serpent_d20", "dice_vial")
+        ]
+
+        if (
+            len(matches) != 1
+            or matches[0] is not die
+            or die.owner != "serpent"
+            or getattr(die, "_sealed_vial", None)
+            is not None
+        ):
+            raise RuntimeError(
+                "Canonical Serpent die identity required."
+            )
+
+        vial = SerpentDiceVial(die)
+        event = SerpentD20PlacedInVialEvent()
+
+        world = self.universe.world
+        projection = world["meeting_place"]
+
+        old_idea_projection = world["idea_entities"]
+
+        old_location = die.location
+        old_state = self.state.dice_vial
+        old_projection = projection["dice_vial"]
+
+        missing = object()
+
+        old_vial = getattr(
+            die, "_sealed_vial", missing
+        )
+
+        old_managed = getattr(
+            die, "_vial_only_autonomy", missing
+        )
+
+        try:
+
+            die._sealed_vial = vial
+            die._vial_only_autonomy = True
+            die.location = "dice_vial"
+
+            self.dice_vial = vial
+
+            self.state.dice_vial = vial.public_state
+
+            projection["dice_vial"] = (
+                vial.public_state
+            )
+
+            ideas.write_to_world()
+
+        except BaseException:
+
+            self.dice_vial = None
+            self.state.dice_vial = old_state
+            projection["dice_vial"] = old_projection
+
+            world["idea_entities"] = (
+                old_idea_projection
+            )
+
+            die.location = old_location
+
+            for name, value in (
+                ("_sealed_vial", old_vial),
+                ("_vial_only_autonomy", old_managed),
+            ):
+                if value is missing:
+                    if hasattr(die, name):
+                        delattr(die, name)
+                else:
+                    setattr(die, name, value)
+
+            raise
+
+        return event
+
+    def advance_secret_dice_rotation(self, *, rng=None):
+
+        runtime = getattr(
+            self.universe,
+            "_day0_serpent_execution",
+            None,
+        )
+
+        if runtime is None:
+            return self._advance_secret_dice_rotation_raw(
+                rng=rng
+            )
+
+        return runtime.rotate_vial(
+            self,
+            rng=rng,
+        )
+
+    def _advance_secret_dice_rotation_raw(self, *, rng=None):
+        """Universe-only opportunity; no observer or public result."""
+
+        if not self._defer_dice_vial:
+            raise RuntimeError(
+                "Canonical secret rotation is not enabled."
+            )
+
+        if self.dice_vial is None:
+            return None
+
+        if not isinstance(
+            self.dice_vial,
+            SerpentDiceVial,
+        ):
+            raise RuntimeError(
+                "Invalid canonical dice vial."
+            )
+
+        if (
+            self.universe.idea_entities.serpent_d20
+            is not self.dice_vial.dice
+        ):
+            raise RuntimeError(
+                "Canonical die binding changed."
+            )
+
+        self.dice_vial._rotate_secretly(
+            rng=rng
+        )
+
+        return None
+
 
     def can_enter(self, entity_name):
         return self.permissions.allows(entity_name)
@@ -665,6 +852,22 @@ class MeetingPlace:
         )
 
     def guest_asks_about_dice_vial(self, guest_name):
+
+        if self._defer_dice_vial:
+
+            if self.dice_vial is None:
+                return None
+
+            self.emit_event(
+                f'{guest_name} asked about the dice vial'
+            )
+
+            self.bartender.answer_about_dice_vial(
+                guest_name
+            )
+
+            return None
+
         self.emit_event(f'{guest_name} asked about the dice vial')
         self.bartender.answer_about_dice_vial(guest_name)
 
@@ -1436,6 +1639,21 @@ class MeetingPlace:
         self,
         rng=None
     ):
+        canonical_births = None
+
+        if self._defer_dice_vial:
+
+            canonical_births = getattr(
+                self.universe,
+                "day0_canonical_cats",
+                None,
+            )
+
+            if canonical_births is None:
+                return PazuzuBirthDiceResonanceFailedResult(
+                    reason="canonical_vial_resonance_not_configured",
+                )
+
         existing_event = getattr(
             self,
             'pazuzu_birth_dice_resonance_event',
@@ -1490,6 +1708,47 @@ class MeetingPlace:
                 reason='cat_d20_missing',
             )
 
+        if canonical_births is not None:
+
+            if (
+                canonical_births.pazuzu.phase
+                != "effects_running"
+            ):
+                raise RuntimeError(
+                    "Canonical Pazuzu birth required for resonance."
+                )
+
+            canonical_births.verify_slot(
+                canonical_births.pazuzu
+            )
+
+            canonical_births.verify_cat_d20(self)
+
+            if (
+                not isinstance(
+                    self.dice_vial,
+                    SerpentDiceVial,
+                )
+                or self.dice_vial.dice
+                is not self.universe.idea_entities.serpent_d20
+            ):
+                raise RuntimeError(
+                    "Original sealed Serpent die required."
+                )
+
+            if getattr(
+                self,
+                "_canonical_resonance_started",
+                False,
+            ):
+                raise RuntimeError(
+                    "Incomplete canonical resonance cannot be retried."
+                )
+
+            # Reserve the one-time execution before
+            # any irreversible birth-effect operation.
+            self._canonical_resonance_started = True
+
         quantum_roll = (
             self.universe.quantum_die.roll(
                 rng=rng
@@ -1533,9 +1792,26 @@ class MeetingPlace:
             )
         )
 
-        dice_vial_event = self.dice_vial.roll(
-            rng=rng
-        )
+        if canonical_births is None:
+
+            dice_vial_event = self.dice_vial.roll(
+                rng=rng
+            )
+
+        else:
+
+            # Reuse the actual original Serpent D20.
+            # No legacy independent vial die.
+            self.advance_secret_dice_rotation(
+                rng=rng
+            )
+
+            dice_vial_event = self.dice_vial.secret_event
+
+            if dice_vial_event is None:
+                raise RuntimeError(
+                    "Canonical vial rotation produced no secret event."
+                )
 
         self.dice_box.rotate_random_die(
             rng=rng
@@ -1577,12 +1853,17 @@ class MeetingPlace:
         ):
             self.cat_d20_secret_history = []
 
-        self.cat_d20_secret_history.append(
-            deepcopy(
-                event
-            )
-        )
+        if canonical_births is None:
 
+            self.cat_d20_secret_history.append(
+                deepcopy(
+                    event
+                )
+            )
+
+        # The aggregate canonical resonance includes
+        # the secret Serpent result. Keep it in the
+        # universe-only event history.
         self.universe.quantum_events.append(
             deepcopy(
                 event
@@ -1656,7 +1937,9 @@ class MeetingPlace:
         event = self.lemonade_reservoir.serve(drinker_name=entity_name, location=location)
         if event is None:
             return None
-        self.dice_vial.roll()
+        if not self._defer_dice_vial:
+            self.dice_vial.roll()
+
         self.lemonade_signs.sync_with_reservoir(self.lemonade_reservoir)
         self.emit_event(f'{entity_name} drinks free lemonade at {location}')
         return event
@@ -1703,7 +1986,10 @@ class MeetingPlace:
         self.total_entropy_served_today += 1
         self.total_entropy_served_ever += 1
         self.sync_entropy_terminal_to_world()
-        if self.total_entropy_served_ever % 10 == 0:
+        if (
+            not self._defer_dice_vial
+            and self.total_entropy_served_ever % 10 == 0
+        ):
             secret_event = self.dice_vial.roll()
             if secret_event.quantum_tick_requested:
                 self.quantum_entropy_tick()
@@ -1957,6 +2243,19 @@ class MeetingPlace:
         return menu_item
 
     def tick(self):
+
+        concurrent = getattr(
+            self.universe,
+            "_day0_concurrent_run",
+            None,
+        )
+
+        if concurrent is not None:
+
+            concurrent.authorize_bar_tick(
+                self
+            )
+
         self.tick_count += 1
         self.bar_clock.tick()
         if self.bar_clock.hour == 0:

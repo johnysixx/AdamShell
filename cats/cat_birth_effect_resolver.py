@@ -399,7 +399,19 @@ class CatBirthEffectResolver:
             event
         )
 
-        if emit_to_meeting_place:
+        canonical_garfield = (
+            isinstance(
+                event,
+                GarfieldBirthEffectCombinationEvent,
+            )
+            and getattr(
+                self.universe,
+                "day0_canonical_cats",
+                None,
+            ) is not None
+        )
+
+        if emit_to_meeting_place and not canonical_garfield:
             self.meeting_place.emit_event(
                 event
             )

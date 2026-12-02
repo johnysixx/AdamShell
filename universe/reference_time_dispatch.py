@@ -55,18 +55,47 @@ def advance_reference_tick(universe, *, advance_bar=False):
         universe.physical_universe_started
     )
 
+    concurrent = getattr(
+        universe,
+        "_day0_concurrent_run",
+        None,
+    )
+
+    if concurrent is not None:
+
+        advance_bar = concurrent.prepare(
+            schedule,
+            advance_bar,
+        )
+
     universe._reference_tick_in_progress = True
     universe._local_time_schedule = schedule
 
     try:
         universe.universe_tick += 1
 
-        return _dispatch(
+        report = _dispatch(
             universe,
             schedule,
             physical_started,
             advance_bar,
         )
+
+        if concurrent is not None:
+
+            concurrent.finish(
+                schedule,
+                report,
+            )
+
+        return report
+
+    except BaseException:
+
+        if concurrent is not None:
+            concurrent.fail()
+
+        raise
 
     finally:
         # Keep the reference coordinate consumed even
@@ -302,6 +331,22 @@ def _dispatch(
         advance_bar,
         reason="independent_bar_clock_not_requested",
     )
+
+    concurrent = getattr(
+        universe,
+        "_day0_concurrent_run",
+        None,
+    )
+
+    if concurrent is not None:
+
+        phases.extend(
+            concurrent.run_due(
+                schedule,
+                phases,
+                advance_bar,
+            )
+        )
 
     operation(
         "statistics",

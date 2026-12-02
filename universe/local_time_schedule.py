@@ -113,6 +113,19 @@ def root_entity_tick_allowed(entity):
     if not uses_base_entity_tick(entity):
         return True
 
+    # A manifested cat owns its actual presence.
+    # Its registration wrapper must not age in the bar.
+    cat = getattr(entity, "cat_data", None)
+
+    if cat is not None:
+        from cats.cat import Cat
+
+        if (
+            isinstance(cat, Cat)
+            and cat.current_layer == "meeting_place"
+        ):
+            return False
+
     authority = entity.presence_state.time_authority
 
     if authority in (
