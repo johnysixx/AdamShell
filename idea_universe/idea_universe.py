@@ -37,6 +37,7 @@ class IdeaUniverse:
         self.entities = []
         self.events = []
         self.starry_sky = []
+        self._mind_spaces = ()
 
         self.idea_universe_state = IdeaUniverseState()
         self.state = self.idea_universe_state
@@ -78,6 +79,18 @@ class IdeaUniverse:
         self.write_to_world()
 
         print("IDEA UNIVERSE INITIALIZED")
+
+    @property
+    def mind_spaces(self):
+        return self._mind_spaces
+
+    def create_mind_space(self):
+        from idea_universe.mind_space import MindSpace
+
+        mind = MindSpace(self)
+        self._mind_spaces = (*self._mind_spaces, mind)
+
+        return mind
 
     def _set_state_value(self, name, value):
         setattr(
