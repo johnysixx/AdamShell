@@ -92,6 +92,34 @@ class IdeaUniverse:
 
         return mind
 
+    def mind_space_for(self, entity):
+        from core.entity.entity import Entity
+
+        if not isinstance(entity, Entity):
+            raise TypeError(
+                "MindSpace lookup requires an Entity."
+            )
+
+        for mind in self._mind_spaces:
+            if mind.owner is entity:
+                return mind
+
+        return None
+
+    def create_mind_space_for(self, entity):
+        from idea_universe.mind_space import MindSpace
+
+        existing = self.mind_space_for(entity)
+
+        if existing is not None:
+            return existing
+
+        mind = MindSpace(self, owner=entity)
+
+        self._mind_spaces = (*self._mind_spaces, mind)
+
+        return mind
+
     def _set_state_value(self, name, value):
         setattr(
             self.idea_universe_state,
