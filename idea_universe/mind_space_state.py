@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 
 @dataclass(frozen=True, slots=True)
 class MindSpaceState:
-    """Initial undefined state of a protective idea-space."""
+    """Initial undefined state of a cognitive idea-space."""
 
     status: str = field(
         default="undefined",
@@ -11,7 +11,7 @@ class MindSpaceState:
     )
 
     purpose: str = field(
-        default="protection",
+        default="cognition",
         init=False,
     )
 

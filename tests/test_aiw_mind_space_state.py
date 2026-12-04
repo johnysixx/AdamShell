@@ -14,10 +14,10 @@ class MindSpaceStateTests(unittest.TestCase):
 
         self.assertEqual(state.status, "undefined")
 
-    def test_initial_purpose_is_protection(self):
+    def test_initial_purpose_is_cognition(self):
         state = self.make_state()
 
-        self.assertEqual(state.purpose, "protection")
+        self.assertEqual(state.purpose, "cognition")
 
     def test_geometry_is_not_defined(self):
         state = self.make_state()
