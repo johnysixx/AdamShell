@@ -4912,6 +4912,21 @@ class Day0FirstBarShift:
             receipt=service.receipt,
         )
 
+    @property
+    def eden_garden_conversation(self):
+        return getattr(
+            self,
+            "_eden_garden_conversation",
+            None,
+        )
+
+    def continue_to_eden_garden_idea(self):
+        from genesis.day0_eden_garden_idea import (
+            continue_to_eden_garden_idea,
+        )
+
+        return continue_to_eden_garden_idea(self)
+
     def advance_to_bouncer_accepts_judge_role(self):
         previous = self.advance_to_bouncer_knows_wager()
         scratches = self.everyone_scratches_garfield()
