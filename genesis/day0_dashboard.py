@@ -2,6 +2,11 @@
 
 from dataclasses import dataclass
 
+from genesis.day0_dashboard_details import (
+    DetailNavigator,
+    capture_details,
+)
+
 
 @dataclass(frozen=True, slots=True)
 class DashboardSnapshot:
@@ -298,11 +303,11 @@ def open_dashboard(scene, *, preview=False):
     ).pack(side="right")
 
     subtitle = (
-        "GUI.01 | DEN 0 | "
+        "GUI.02 | DEN 0 | "
         "TESTOVACI NAHLED | READ ONLY"
         if preview
         else
-        "GUI.01 | DEN 0 | READ ONLY"
+        "GUI.02 | DEN 0 | READ ONLY"
     )
 
     ttk.Label(
@@ -316,12 +321,44 @@ def open_dashboard(scene, *, preview=False):
         pady=(4, 12),
     )
 
-    dashboard = ttk.Frame(body)
+    style.configure(
+        "TNotebook",
+        background=background,
+        borderwidth=0,
+    )
 
-    dashboard.grid(
+    style.configure(
+        "TNotebook.Tab",
+        background=panel,
+        foreground=muted,
+        font=("Segoe UI", 10, "bold"),
+        padding=(9, 8),
+    )
+
+    style.map(
+        "TNotebook.Tab",
+        background=[
+            ("selected", "#4b3b76"),
+            ("active", "#30294a"),
+        ],
+        foreground=[
+            ("selected", "#ffffff"),
+        ],
+    )
+
+    notebook = ttk.Notebook(body)
+
+    notebook.grid(
         row=2,
         column=0,
         sticky="nsew",
+    )
+
+    dashboard = ttk.Frame(notebook)
+
+    notebook.add(
+        dashboard,
+        text="Prehled",
     )
 
     for column in range(3):
@@ -458,6 +495,16 @@ def open_dashboard(scene, *, preview=False):
         ("Poradi", "Udalost"),
     )
 
+    initial_overview = capture_dashboard(scene)
+
+    navigator = DetailNavigator(
+        notebook,
+        capture_details(
+            scene,
+            initial_overview,
+        ),
+    )
+
     law = ttk.LabelFrame(
         body,
         text="KANONICKY ZAKON STVORENI - NAVRH IMPLEMENTACE",
@@ -508,6 +555,11 @@ def open_dashboard(scene, *, preview=False):
 
         snapshot = capture_dashboard(scene)
 
+        details = capture_details(
+            scene,
+            snapshot,
+        )
+
         for key, tree in tables.items():
 
             for item in tree.get_children():
@@ -515,6 +567,8 @@ def open_dashboard(scene, *, preview=False):
 
             for row in getattr(snapshot, key):
                 tree.insert("", "end", values=row)
+
+        navigator.refresh(details)
 
         history = tables["history"].get_children()
 
