@@ -2,6 +2,10 @@
 
 from dataclasses import dataclass
 
+from genesis.day0_gui_clock_control import (
+    GuiClockControl,
+)
+
 from genesis.day0_dashboard_details import (
     DetailNavigator,
     capture_details,
@@ -321,54 +325,136 @@ def open_dashboard(
     ttk.Button(
         header,
         text="Obnovit stav",
-        command=lambda: refresh(),
+        command=lambda: refresh_requested(),
     ).pack(side="right")
 
-    step_button = None
+    controller = None
 
-    if session is not None:
+    buttons = {}
 
-        step_button = ttk.Button(
-            header,
-            text="Krok +1",
-            command=lambda: step_live(),
-        )
+    speed = None
+    speed_box = None
 
-        step_button.pack(
-            side="right",
-            padx=(0, 8),
-        )
+    toolbar = ttk.Frame(body)
+
+    toolbar.grid(
+        row=1,
+        column=0,
+        sticky="ew",
+        pady=(4, 12),
+    )
 
     if preview:
 
         subtitle = (
-            "GUI.03 | DEN 0 | "
+            "GUI.04 | DEN 0 | "
             "TESTOVACI NAHLED | READ ONLY"
         )
 
     elif session is not None:
 
         subtitle = (
-            "GUI.03 | DEN 0 | "
-            "ZIVY BEH | RUCNI KROKOVANI"
+            "GUI.04 | DEN 0 | "
+            "ZIVY BEH | RIZENI CASU"
         )
 
     else:
 
         subtitle = (
-            "GUI.03 | DEN 0 | READ ONLY"
+            "GUI.04 | DEN 0 | READ ONLY"
         )
 
     ttk.Label(
-        body,
+        toolbar,
         text=subtitle,
         style="Muted.TLabel",
-    ).grid(
-        row=1,
-        column=0,
-        sticky="w",
-        pady=(4, 12),
-    )
+    ).pack(anchor="w")
+
+    if session is not None:
+
+        controls = ttk.Frame(toolbar)
+
+        controls.pack(
+            fill="x",
+            pady=(8, 0),
+        )
+
+        commands = (
+            (
+                "Start",
+                lambda: controller.start(),
+            ),
+            (
+                "Pauza",
+                lambda: controller.pause(),
+            ),
+            (
+                "Krok +1",
+                lambda: controller.batch(1),
+            ),
+            (
+                "Krok +100",
+                lambda: controller.batch(100),
+            ),
+            (
+                "Krok +1000",
+                lambda: controller.batch(1000),
+            ),
+        )
+
+        for name, command in commands:
+
+            button = ttk.Button(
+                controls,
+                text=name,
+                command=command,
+            )
+
+            button.pack(
+                side="left",
+                padx=(0, 6),
+            )
+
+            buttons[name] = button
+
+        ttk.Label(
+            controls,
+            text="Cilova rychlost:",
+        ).pack(
+            side="left",
+            padx=(12, 4),
+        )
+
+        speed = tk.StringVar(
+            value="100",
+        )
+
+        speed_box = ttk.Combobox(
+            controls,
+            textvariable=speed,
+            values=("1", "10", "100", "1000"),
+            width=7,
+            state="readonly",
+        )
+
+        speed_box.pack(
+            side="left",
+        )
+
+        speed_box.bind(
+            "<<ComboboxSelected>>",
+            lambda event: controller.set_rate(
+                int(speed.get())
+            ),
+        )
+
+        ttk.Label(
+            controls,
+            text="referencnich ticku/s",
+        ).pack(
+            side="left",
+            padx=6,
+        )
 
     style.configure(
         "TNotebook",
@@ -624,52 +710,124 @@ def open_dashboard(
         if history:
             tables["history"].see(history[-1])
 
-        if session is not None:
+        render_status()
 
-            if session.failure is not None:
+    def render_status():
 
-                status.set(
-                    "SIMULACE ZASTAVENA: "
-                    + session.failure
-                )
-
-                step_button.state(["disabled"])
-
-            else:
-
-                status.set(
-                    "Zivy Day0 | Referencni tick: "
-                    + str(session.reference_tick)
-                    + " | Pozastaveno"
-                )
-
-        else:
+        if controller is None:
 
             status.set(
                 "Stav nacten z objektu simulace. "
                 "Zadne casove ani stavove zmeny."
             )
 
-    def step_live():
+            return
 
-        try:
+        mode = controller.mode
 
-            session.step()
+        paused = mode == "paused"
 
-        except Exception as error:
+        for name in (
+            "Start",
+            "Krok +1",
+            "Krok +100",
+            "Krok +1000",
+        ):
 
-            step_button.state(["disabled"])
+            buttons[name].state(
+                ["!disabled"]
+                if paused
+                else ["disabled"]
+            )
+
+        buttons["Pauza"].state(
+            ["!disabled"]
+            if controller.active
+            else ["disabled"]
+        )
+
+        speed_box.configure(
+            state=(
+                "readonly"
+                if paused
+                else "disabled"
+            ),
+        )
+
+        if controller.failure is not None:
 
             status.set(
                 "SIMULACE ZASTAVENA: "
-                + str(error)
+                + controller.failure
+                + " | Posledni vykresleny stav "
+                  "nemusi byt aktualni."
             )
 
             return
 
-        refresh()
+        state_text = {
+            "paused": "Pozastaveno",
+            "running": "Bezi",
+            "batch": (
+                "Davka / zbyva "
+                + str(controller.remaining)
+            ),
+            "closed": "Ukonceno",
+        }[mode]
 
-    refresh()
+        status.set(
+            "Zivy Day0 | Referencni tick: "
+            + str(session.reference_tick)
+            + " | "
+            + state_text
+            + " | Cil: "
+            + str(controller.rate)
+            + " ticku/s"
+        )
+
+    def refresh_requested():
+
+        if controller is None:
+
+            refresh()
+
+        else:
+
+            controller.refresh_now()
+
+    if session is not None:
+
+        controller = GuiClockControl(
+            session=session,
+            scheduler=root,
+            on_update=refresh,
+            on_state=render_status,
+        )
+
+        def close_window():
+
+            controller.close()
+
+            root.destroy()
+
+        def destroyed(event):
+
+            if event.widget is root:
+
+                controller.close()
+
+        root.protocol(
+            "WM_DELETE_WINDOW",
+            close_window,
+        )
+
+        root.bind(
+            "<Destroy>",
+            destroyed,
+            add="+",
+        )
+
+    refresh_requested()
 
     root.mainloop()
 
@@ -706,11 +864,51 @@ def main():
             create_day0_live_session,
         )
 
-        session = create_day0_live_session()
+        import tempfile
 
-        open_dashboard(
-            session.scene,
-            session=session,
+        from contextlib import (
+            redirect_stdout,
+            redirect_stderr,
+        )
+
+        log_directory = Path(
+            tempfile.mkdtemp(
+                prefix="AdamShell_Live_"
+            )
+        )
+
+        log_path = (
+            log_directory / "runtime.txt"
+        )
+
+        print(
+            "ADAMSHELL LIVE LOG:",
+            log_path,
+            flush=True,
+        )
+
+        with log_path.open(
+            "w",
+            encoding="utf-8",
+            buffering=1,
+        ) as stream:
+
+            with (
+                redirect_stdout(stream),
+                redirect_stderr(stream),
+            ):
+
+                session = (
+                    create_day0_live_session()
+                )
+
+                open_dashboard(
+                    session.scene,
+                    session=session,
+                )
+
+        print(
+            "ADAMSHELL LIVE CLOSED."
         )
 
         return
