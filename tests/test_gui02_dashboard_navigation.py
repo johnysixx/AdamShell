@@ -287,7 +287,11 @@ def test_real_window_navigation_and_refresh(scene):
 
             tabs = notebook.tabs()
 
-            assert len(tabs) == 11
+            assert len(tabs) == 12
+
+            assert notebook.tab(
+                tabs[-1], "text"
+            ) == "Prostor"
 
             assert notebook.tab(
                 tabs[0],
@@ -336,7 +340,7 @@ def test_real_window_navigation_and_refresh(scene):
                 ) == page.rows
 
             print(
-                "PASS: All eleven GUI tabs selectable"
+                "PASS: Original eleven tabs and spatial tab present"
             )
 
             overview = root.nametowidget(

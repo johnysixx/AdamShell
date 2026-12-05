@@ -2,6 +2,11 @@
 
 from dataclasses import dataclass
 
+from genesis.day0_spatial_view import (
+    SpatialView,
+    capture_space,
+)
+
 from genesis.day0_gui_clock_control import (
     GuiClockControl,
 )
@@ -347,21 +352,21 @@ def open_dashboard(
     if preview:
 
         subtitle = (
-            "GUI.04 | DEN 0 | "
+            "GUI.05 | DEN 0 | "
             "TESTOVACI NAHLED | READ ONLY"
         )
 
     elif session is not None:
 
         subtitle = (
-            "GUI.04 | DEN 0 | "
+            "GUI.05 | DEN 0 | "
             "ZIVY BEH | RIZENI CASU"
         )
 
     else:
 
         subtitle = (
-            "GUI.04 | DEN 0 | READ ONLY"
+            "GUI.05 | DEN 0 | READ ONLY"
         )
 
     ttk.Label(
@@ -640,6 +645,8 @@ def open_dashboard(
         ),
     )
 
+    spatial_view = SpatialView(notebook)
+
     law = ttk.LabelFrame(
         body,
         text="KANONICKY ZAKON STVORENI - NAVRH IMPLEMENTACE",
@@ -704,6 +711,10 @@ def open_dashboard(
                 tree.insert("", "end", values=row)
 
         navigator.refresh(details)
+
+        spatial_view.refresh(
+            capture_space(scene)
+        )
 
         history = tables["history"].get_children()
 
