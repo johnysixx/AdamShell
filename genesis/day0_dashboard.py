@@ -41,7 +41,16 @@ def capture_dashboard(scene):
 
     worlds = (
         ("Genesis", "Den 0"),
-        ("Root tick", str(universe.universe_tick)),
+        (
+            "Root publication tick",
+            str(universe.universe_tick),
+        ),
+        (
+            "Referencni tick",
+            str(universe.local_time_schedule.reference_tick)
+            if universe.local_time_schedule is not None
+            else "Neaktivni",
+        ),
         ("Idea tick", str(idea.tick_count)),
         ("Bar tick", str(bar.bar_clock.tick_count)),
         ("Cas v baru", bar.bar_clock.time_text),
@@ -180,7 +189,20 @@ def capture_dashboard(scene):
     )
 
 
-def open_dashboard(scene, *, preview=False):
+def open_dashboard(
+    scene,
+    *,
+    preview=False,
+    session=None,
+):
+
+    if session is not None:
+
+        if preview or session.scene is not scene:
+
+            raise RuntimeError(
+                "Invalid live dashboard binding."
+            )
 
     import tkinter as tk
     from tkinter import ttk
@@ -302,13 +324,40 @@ def open_dashboard(scene, *, preview=False):
         command=lambda: refresh(),
     ).pack(side="right")
 
-    subtitle = (
-        "GUI.02 | DEN 0 | "
-        "TESTOVACI NAHLED | READ ONLY"
-        if preview
-        else
-        "GUI.02 | DEN 0 | READ ONLY"
-    )
+    step_button = None
+
+    if session is not None:
+
+        step_button = ttk.Button(
+            header,
+            text="Krok +1",
+            command=lambda: step_live(),
+        )
+
+        step_button.pack(
+            side="right",
+            padx=(0, 8),
+        )
+
+    if preview:
+
+        subtitle = (
+            "GUI.03 | DEN 0 | "
+            "TESTOVACI NAHLED | READ ONLY"
+        )
+
+    elif session is not None:
+
+        subtitle = (
+            "GUI.03 | DEN 0 | "
+            "ZIVY BEH | RUCNI KROKOVANI"
+        )
+
+    else:
+
+        subtitle = (
+            "GUI.03 | DEN 0 | READ ONLY"
+        )
 
     ttk.Label(
         body,
@@ -575,10 +624,50 @@ def open_dashboard(scene, *, preview=False):
         if history:
             tables["history"].see(history[-1])
 
-        status.set(
-            "Stav nacten z objektu simulace. "
-            "Zadne casove ani stavove zmeny."
-        )
+        if session is not None:
+
+            if session.failure is not None:
+
+                status.set(
+                    "SIMULACE ZASTAVENA: "
+                    + session.failure
+                )
+
+                step_button.state(["disabled"])
+
+            else:
+
+                status.set(
+                    "Zivy Day0 | Referencni tick: "
+                    + str(session.reference_tick)
+                    + " | Pozastaveno"
+                )
+
+        else:
+
+            status.set(
+                "Stav nacten z objektu simulace. "
+                "Zadne casove ani stavove zmeny."
+            )
+
+    def step_live():
+
+        try:
+
+            session.step()
+
+        except Exception as error:
+
+            step_button.state(["disabled"])
+
+            status.set(
+                "SIMULACE ZASTAVENA: "
+                + str(error)
+            )
+
+            return
+
+        refresh()
 
     refresh()
 
@@ -595,18 +684,36 @@ def main():
         description="AdamShell Day0 Universe Monitor",
     )
 
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group(
+        required=True,
+    )
+
+    mode.add_argument(
         "--preview",
+        action="store_true",
+    )
+
+    mode.add_argument(
+        "--live",
         action="store_true",
     )
 
     args = parser.parse_args()
 
-    if not args.preview:
+    if args.live:
 
-        parser.error(
-            "Use --preview for the isolated Day0 test scene."
+        from genesis.day0_live_session import (
+            create_day0_live_session,
         )
+
+        session = create_day0_live_session()
+
+        open_dashboard(
+            session.scene,
+            session=session,
+        )
+
+        return
 
     tests_path = (
         Path(__file__).resolve().parents[1]

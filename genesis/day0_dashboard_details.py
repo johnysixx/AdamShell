@@ -75,7 +75,16 @@ def capture_details(scene, overview):
         (
             ("Identita", universe.id),
             ("Stav", universe.state.value),
-            ("Referencni tick", universe.universe_tick),
+            (
+                "Root publication tick",
+                universe.universe_tick,
+            ),
+            (
+                "Referencni tick",
+                universe.local_time_schedule.reference_tick
+                if universe.local_time_schedule is not None
+                else None,
+            ),
             ("Energeticka zasoba", universe.energy_pool),
             ("Entropie", universe.entropy),
             ("Tlak", universe.pressure),
