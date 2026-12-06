@@ -349,10 +349,14 @@ def test_live_window_step_and_refresh(live):
 
             tabs = notebook.tabs()
 
-            assert len(tabs) == 12
+            assert len(tabs) == 13
 
             assert notebook.tab(
                 tabs[-1], "text"
+            ) == "Mysl kocky"
+
+            assert notebook.tab(
+                tabs[-2], "text"
             ) == "Prostor"
 
             root_page = root.nametowidget(

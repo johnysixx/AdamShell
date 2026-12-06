@@ -224,10 +224,10 @@ def test_gui05_real_spatial_window(live):
 
             notebook = view.frame.master
 
-            assert len(notebook.tabs()) == 12
+            assert len(notebook.tabs()) == 13
 
             assert notebook.tab(
-                notebook.tabs()[-1], "text"
+                notebook.tabs()[-2], "text"
             ) == "Prostor"
 
             notebook.select(view.frame)

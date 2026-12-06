@@ -2,6 +2,11 @@
 
 from dataclasses import dataclass
 
+from genesis.day0_cat_mind_view import (
+    CatMindView,
+    capture_cat_minds,
+)
+
 from genesis.day0_spatial_view import (
     SpatialView,
     capture_space,
@@ -352,21 +357,21 @@ def open_dashboard(
     if preview:
 
         subtitle = (
-            "GUI.05 | DEN 0 | "
+            "GUI.06 | DEN 0 | "
             "TESTOVACI NAHLED | READ ONLY"
         )
 
     elif session is not None:
 
         subtitle = (
-            "GUI.05 | DEN 0 | "
+            "GUI.06 | DEN 0 | "
             "ZIVY BEH | RIZENI CASU"
         )
 
     else:
 
         subtitle = (
-            "GUI.05 | DEN 0 | READ ONLY"
+            "GUI.06 | DEN 0 | READ ONLY"
         )
 
     ttk.Label(
@@ -647,6 +652,8 @@ def open_dashboard(
 
     spatial_view = SpatialView(notebook)
 
+    mind_view = CatMindView(notebook)
+
     law = ttk.LabelFrame(
         body,
         text="KANONICKY ZAKON STVORENI - NAVRH IMPLEMENTACE",
@@ -714,6 +721,10 @@ def open_dashboard(
 
         spatial_view.refresh(
             capture_space(scene)
+        )
+
+        mind_view.refresh(
+            capture_cat_minds(scene)
         )
 
         history = tables["history"].get_children()
