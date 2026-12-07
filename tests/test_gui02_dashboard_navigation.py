@@ -287,14 +287,14 @@ def test_real_window_navigation_and_refresh(scene):
 
             tabs = notebook.tabs()
 
-            assert len(tabs) == 13
-
-            assert notebook.tab(
-                tabs[-1], "text"
-            ) == "Mysl kocky"
+            assert len(tabs) == 14
 
             assert notebook.tab(
                 tabs[-2], "text"
+            ) == "Mysl kocky"
+
+            assert notebook.tab(
+                tabs[-3], "text"
             ) == "Prostor"
 
             assert notebook.tab(

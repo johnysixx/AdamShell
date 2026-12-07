@@ -241,10 +241,10 @@ def test_gui06_real_mind_window(live):
 
             notebook = view.frame.master
 
-            assert len(notebook.tabs()) == 13
+            assert len(notebook.tabs()) == 14
 
             assert notebook.tab(
-                notebook.tabs()[-1], "text"
+                notebook.tabs()[-2], "text"
             ) == "Mysl kocky"
 
             notebook.select(view.frame)
