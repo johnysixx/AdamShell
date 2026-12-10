@@ -4616,3 +4616,896 @@ def test_77_cat_perception_respects_world_layers():
         x.name != garfield.name
         for x in inside.nearby_cat_details
     )
+
+
+
+def test_78_repeated_bar_intention_reuses_route():
+
+    from cats.cat_intention_state import CatIntentionCandidate
+
+    u, scene = make_canonical_cat_scene()
+
+    cat = scene.canonical_cats.garfield.cat
+    space = u.quantum_space
+
+    cat.position = space.bar_front_door.position.translated(dx=3.0)
+
+    cat.mind.current_intention = CatIntentionCandidate(
+        type="visit_bar",
+        target=None,
+        score=0.8,
+        reasons=["navigation_contract"],
+    )
+
+    first = u.cats_layer.execute_cat_intention(
+        cat, step_size=1.0,
+    )
+
+    route = space.find_cat_route(cat.name)
+
+    assert first.executed
+    assert route is not None
+
+    for _ in range(10):
+
+        result = u.cats_layer.execute_cat_intention(
+            cat, step_size=1.0,
+        )
+
+        assert result.executed
+        assert result.route_id == first.route_id
+        assert space.find_cat_route(cat.name) is route
+
+    routes = [
+        r for r in space.cat_routes
+        if r.cat_id == cat.name
+    ]
+
+    assert routes == [route]
+    assert cat.active_route_id == route.route_id
+    assert route.current_step_index == 0
+
+
+def test_79_replacement_preserves_old_route_history():
+
+    u, scene = make_canonical_cat_scene()
+
+    cat = scene.canonical_cats.garfield.cat
+    space = u.quantum_space
+
+    start = cat.position
+
+    first = space.plan_direct_cat_route(
+        cat_id=cat.name,
+        start_position=start,
+        destination_position=start.translated(dx=3.0),
+        destination="first",
+        step_size=1.0,
+    ).route
+
+    second = space.plan_direct_cat_route(
+        cat_id=cat.name,
+        start_position=start,
+        destination_position=start.translated(dy=4.0),
+        destination="second",
+        step_size=1.0,
+    ).route
+
+    assert first is not second
+    assert not first.observation_active
+    assert second.observation_active
+
+    assert first in space.cat_routes
+    assert second in space.cat_routes
+
+    assert space.find_cat_route(cat.name) is second
+
+    assert len([
+        r for r in space.cat_routes
+        if r.cat_id == cat.name and r.observation_active
+    ]) == 1
+
+
+def test_80_stale_offer_cannot_control_other_route():
+
+    u, scene = make_canonical_cat_scene()
+
+    cat = scene.canonical_cats.garfield.cat
+    space = u.quantum_space
+
+    cat.position = space.bar_front_door.position.translated(dx=3.0)
+    cat.suggested_intent = "return_to_bar"
+
+    offered = u.cats_layer.offer_navigation_for_suggested_intent(
+        cat, step_size=1.0,
+    )
+
+    assert offered.offered
+
+    first = space.find_cat_route(cat.name)
+
+    replacement = space.plan_direct_cat_route(
+        cat_id=cat.name,
+        start_position=cat.position,
+        destination_position=cat.position.translated(dy=3.0),
+        destination="different_target",
+        step_size=1.0,
+    ).route
+
+    assert not first.observation_active
+
+    accepted = u.cats_layer.accept_navigation_offer(cat)
+
+    assert not accepted.accepted
+    assert accepted.reason == "offered_route_mismatch"
+
+    declined = u.cats_layer.decline_navigation_offer(cat)
+
+    assert not declined.declined
+    assert declined.reason == "offered_route_mismatch"
+
+    assert replacement.observation_active
+    assert space.find_cat_route(cat.name) is replacement
+    assert not cat.navigation_offer.accepted
+    assert not cat.navigation_offer.declined
+
+
+def test_81_cat_inside_bar_does_not_visit_bar_again():
+
+    from cats.cat_mind import CatMind
+    from cats.cat_intention_state import CatIntentionCandidate
+
+    u, scene = make_canonical_cat_scene()
+
+    cat = scene.cat_d20
+    space = u.quantum_space
+
+    assert cat.current_layer == "meeting_place"
+
+    observation = u.cats_layer.observe_cat(cat)
+
+    candidates = CatMind.consider(
+        cat=cat,
+        observations=observation,
+    )
+
+    assert candidates
+    assert all(c.type != "visit_bar" for c in candidates)
+
+    before = len(space.cat_routes)
+
+    cat.mind.current_intention = CatIntentionCandidate(
+        type="visit_bar",
+        target=None,
+        score=0.8,
+        reasons=["stale_intention_contract"],
+    )
+
+    result = u.cats_layer.execute_cat_intention(cat)
+
+    assert not result.executed
+    assert result.reason == "already_in_bar"
+
+    assert len(space.cat_routes) == before
+
+    assert sum(
+        item is cat for item in u.meeting_place.entities
+    ) == 1
+
+    assert cat.current_layer == "meeting_place"
+
+
+
+def make_bar_navigation_probe(distance=3.0):
+
+    from universe.universe import Universe
+    from cats.cats import Cats
+    from cats.cat_intention_state import CatIntentionCandidate
+
+    u = Universe()
+    u.enable_quantum_layer()
+
+    cats = Cats(u)
+
+    cat = cats.create_cat(
+        name="bar_navigation_probe",
+        color="orange",
+        fur_length="short",
+    )
+
+    door = u.quantum_space.bar_front_door.position
+
+    cat.position = door.translated(dx=distance)
+    cat.current_layer = "quantum_layer"
+
+    cat.mind.current_intention = CatIntentionCandidate(
+        type="visit_bar",
+        target=None,
+        score=0.8,
+        reasons=["controlled_navigation_contract"],
+    )
+
+    result = cats.execute_cat_intention(
+        cat,
+        step_size=1.0,
+    )
+
+    assert result.executed
+
+    route = u.quantum_space.find_cat_route(cat.name)
+
+    assert route is not None
+
+    return u, cats, cat, route, door
+
+
+def test_82_autonomous_tick_advances_accepted_bar_route():
+
+    u, cats, cat, route, door = make_bar_navigation_probe()
+
+    decisions = cat.mind.decision_count
+    needs = cat.needs.tick
+
+    report = cats.tick()
+
+    assert report.ok
+
+    event = report.cats[0].result
+
+    assert event.mode == "bar_navigation"
+    assert event.completed
+
+    assert route.current_step_index == 1
+    assert cat.position == door.translated(dx=2.0)
+
+    assert cat.needs.tick == needs + 1
+    assert cat.mind.decision_count == decisions
+
+    assert u.quantum_space.find_cat_route(cat.name) is route
+
+    assert cat.active_route_id == route.route_id
+
+
+def test_83_autonomous_bar_route_reaches_door_and_remembers():
+
+    u, cats, cat, route, door = make_bar_navigation_probe()
+
+    for step in range(1, 4):
+
+        report = cats.tick()
+
+        assert report.ok
+        assert report.cats[0].result.mode == "bar_navigation"
+        assert route.current_step_index == step
+
+    assert cat.position == door
+    assert cat.current_layer == "quantum_layer"
+
+    assert cat.state == "at_bar_front_door"
+    assert cat.mind.current_intention is None
+
+    assert route.has_arrived
+    assert not route.observation_active
+
+    assert cat.navigation_offer is None
+    assert getattr(cat, "active_route_id", None) is None
+
+    memories = [
+        m.event_type
+        for m in cat.memory.records()
+        if m.event_type.startswith("route_")
+    ]
+
+    assert memories == [
+        "route_started",
+        "route_step",
+        "route_step",
+        "route_step",
+        "route_arrived",
+    ]
+
+    assert u.quantum_space.cat_routes == [route]
+
+
+def test_84_cancelled_intention_releases_old_bar_route():
+
+    from cats.cat_mind import CatMind
+
+    u, cats, cat, route, door = make_bar_navigation_probe()
+
+    assert cats.tick().ok
+
+    CatMind.clear_intention(
+        cat,
+        reason="cat_changed_its_mind",
+    )
+
+    report = cats.tick()
+
+    assert report.ok
+
+    assert not route.observation_active
+    assert route.current_step_index == 1
+
+    assert route in u.quantum_space.cat_routes
+
+    assert report.cats[0].result.mode == "thought_cycle"
+
+    assert len([
+        r for r in u.quantum_space.cat_routes
+        if r.cat_id == cat.name and r.observation_active
+    ]) <= 1
+
+
+def test_85_bar_route_handles_real_cronenberg_obstacle():
+
+    from universe.quantum_cat_route_advance_state import (
+        QuantumCatRouteDetouredEvent,
+        QuantumCatRouteParadoxResult,
+    )
+
+    u, cats, cat, route, door = make_bar_navigation_probe()
+
+    obstacle = u.create_cronenberg_from_quantum_error(
+        RuntimeError("navigation obstacle"),
+        "test",
+        "bar_navigation",
+    )
+
+    obstacle.size = 10.0
+    obstacle.position = route.next_position
+    obstacle.location = "quantum_layer"
+    obstacle.current_layer = "quantum_layer"
+
+    first = cats.tick()
+
+    assert first.ok
+
+    detour = first.cats[0].result.result
+
+    assert isinstance(detour, QuantumCatRouteDetouredEvent)
+    assert cat.position == detour.position
+    assert cat.position == route.current_position
+    assert route.current_step_index == 0
+
+    before = len(u.cronenbergs)
+
+    second = cats.tick()
+
+    assert second.ok
+
+    paradox = second.cats[0].result.result
+
+    assert isinstance(paradox, QuantumCatRouteParadoxResult)
+
+    assert len(u.cronenbergs) == before + 1
+
+    assert not route.observation_active
+    assert cat.navigation_offer is None
+    assert cat.mind.current_intention is None
+
+    assert cat.current_layer == "quantum_layer"
+
+
+def test_86_other_layer_obstacle_does_not_block_bar_route():
+
+    u, cats, cat, route, door = make_bar_navigation_probe()
+
+    obstacle = u.create_cronenberg_from_quantum_error(
+        RuntimeError("other layer obstacle"),
+        "test",
+        "bar_navigation",
+    )
+
+    obstacle.size = 10.0
+    obstacle.position = route.next_position
+    obstacle.location = "cronenberg_pen"
+    obstacle.current_layer = "meeting_place"
+
+    report = cats.tick()
+
+    assert report.ok
+    assert route.current_step_index == 1
+    assert cat.position == door.translated(dx=2.0)
+    assert not route.encounters
+
+
+def test_87_zero_length_bar_route_finishes_without_fake_step():
+
+    u, cats, cat, route, door = make_bar_navigation_probe(
+        distance=0.0,
+    )
+
+    assert route.has_arrived
+
+    report = cats.tick()
+
+    assert report.ok
+
+    event = report.cats[0].result
+
+    assert event.mode == "bar_navigation"
+
+    assert cat.position == door
+    assert route.current_step_index == 0
+    assert not route.observation_active
+
+    assert cat.state == "at_bar_front_door"
+    assert cat.current_layer == "quantum_layer"
+
+    assert cat.navigation_offer is None
+
+    assert not cat.memory.recall(event_type="route_step")
+
+
+
+def make_day0_admission_probe(distance=0.0):
+
+    from cats.cat_intention_state import CatIntentionCandidate
+
+    u, scene, runtime = make_concurrent_scene(
+        bar_interval=1000,
+        vial_probability=0.25,
+        guardian_probability=0.5,
+    )
+
+    cat = scene.canonical_cats.garfield.cat
+    bar = u.meeting_place
+    space = u.quantum_space
+
+    cat.position = space.bar_front_door.position.translated(
+        dx=distance
+    )
+
+    assert cat.current_layer == "quantum_layer"
+    assert not any(item is cat for item in bar.entities)
+
+    cat.mind.current_intention = CatIntentionCandidate(
+        type="visit_bar",
+        target=None,
+        score=0.8,
+        reasons=["controlled_admission_contract"],
+    )
+
+    started = u.cats_layer.execute_cat_intention(
+        cat, step_size=1.0,
+    )
+
+    assert started.executed
+
+    route = space.find_cat_route(cat.name)
+
+    wrappers = [
+        entity for entity in u.entities
+        if getattr(entity, "cat_data", None) is cat
+    ]
+
+    assert len(wrappers) == 1
+    assert wrappers[0].time_position is None
+
+    return u, scene, cat, wrappers[0], route
+
+
+def advance_day0_admission_probe(u, cat):
+
+    from cats.cat_autonomy_result_state import (
+        CatsTickCompletedEvent,
+    )
+
+    assert u.tick().ok
+    assert u.tick().ok
+
+    reports = [
+        item for item in u.cats_layer.events
+        if isinstance(item, CatsTickCompletedEvent)
+    ]
+
+    assert reports
+
+    report = reports[-1]
+
+    assert report.ok, repr(report.errors)
+
+    return next(
+        item.result
+        for item in report.cats
+        if item.cat == cat.name
+    )
+
+
+def test_88_day0_cat_uses_canonical_bar_admission():
+
+    from meeting_place.cat_arrival_state import (
+        CatBarArrivalResult,
+    )
+
+    u, scene, cat, wrapper, route = (
+        make_day0_admission_probe()
+    )
+
+    bar = u.meeting_place
+
+    memories_before = len(
+        cat.memory.recall(event_type="bar_entry")
+    )
+
+    event = advance_day0_admission_probe(u, cat)
+
+    assert event.mode == "bar_admission"
+    assert isinstance(event.result, CatBarArrivalResult)
+    assert event.result.entered
+    assert not event.result.already_inside
+
+    assert cat.current_layer == "meeting_place"
+    assert cat.location == "meeting_place"
+
+    assert sum(item is cat for item in bar.entities) == 1
+
+    assert scene.canonical_cats.garfield.cat is cat
+
+    assert bar.bartender.knows_guest(
+        bar._get_entity_name(cat)
+    )
+
+    assert route.has_arrived
+    assert not route.observation_active
+    assert cat.navigation_offer is None
+
+    entries = cat.memory.recall(event_type="bar_entry")
+
+    assert len(entries) == memories_before + 1
+    assert entries[-1].location == "meeting_place"
+
+    assert isinstance(
+        entries[-1].details,
+        CatBarArrivalResult,
+    )
+
+    assert entries[-1].details.entered
+
+    frozen_age = wrapper.age
+
+    advance_day0_admission_probe(u, cat)
+
+    assert wrapper.age == frozen_age
+    assert sum(item is cat for item in bar.entities) == 1
+
+    assert len(
+        cat.memory.recall(event_type="bar_entry")
+    ) == memories_before + 1
+
+    assert len(
+        scene.canonical_cats.matching_wrappers("garfield")
+    ) == 1
+
+    assert len(
+        scene.canonical_cats.matching_births("garfield")
+    ) == 1
+
+
+def test_89_cat_cannot_enter_before_reaching_door():
+
+    u, scene, cat, wrapper, route = (
+        make_day0_admission_probe(distance=3.0)
+    )
+
+    bar = u.meeting_place
+
+    event = advance_day0_admission_probe(u, cat)
+
+    assert event.mode == "bar_navigation"
+    assert not event.result.arrived
+
+    assert route.current_step_index == 1
+
+    assert cat.current_layer == "quantum_layer"
+    assert not any(item is cat for item in bar.entities)
+
+    assert cat.position != (
+        u.quantum_space.bar_front_door.position
+    )
+
+    assert not cat.memory.recall(event_type="bar_entry")
+
+
+def test_90_bar_entry_denial_preserves_source_presence():
+
+    u, scene, cat, wrapper, route = (
+        make_day0_admission_probe()
+    )
+
+    bar = u.meeting_place
+
+    bar.bar_banned_humans.add(
+        bar._get_entity_name(cat)
+    )
+
+    event = advance_day0_admission_probe(u, cat)
+
+    assert event.mode == "bar_admission"
+    assert not event.result.entered
+
+    assert cat.current_layer == "quantum_layer"
+
+    assert not any(item is cat for item in bar.entities)
+
+    assert not cat.memory.recall(event_type="bar_entry")
+
+    assert not route.observation_active
+    assert cat.navigation_offer is None
+
+    assert scene.canonical_cats.garfield.cat is cat
+
+
+def test_91_cancelled_visit_does_not_authorize_entry():
+
+    from cats.cat_mind import CatMind
+
+    u, scene, cat, wrapper, route = (
+        make_day0_admission_probe()
+    )
+
+    CatMind.clear_intention(
+        cat,
+        reason="cat_withdrew_visit_intention",
+    )
+
+    event = advance_day0_admission_probe(u, cat)
+
+    assert event.mode != "bar_admission"
+
+    assert not route.observation_active
+
+    assert cat.current_layer == "quantum_layer"
+
+    assert not any(
+        item is cat for item in u.meeting_place.entities
+    )
+
+    assert not cat.memory.recall(event_type="bar_entry")
+
+
+
+def make_day0_social_navigation_probe():
+
+    from cats.cat_intention_state import (
+        CatIntentionCandidate,
+        CatApproachCatTarget,
+    )
+    from cats.cat_basic_intention_result_state import (
+        CatApproachStartedEvent,
+    )
+    from core.entity.components import SpatialVector3
+
+    u, scene, cat, wrapper, entry_route = (
+        make_day0_admission_probe()
+    )
+
+    arrival = advance_day0_admission_probe(u, cat)
+
+    assert arrival.result.entered
+
+    target = scene.cat_d20
+
+    # Controlled positions in an isolated test scene.
+    target.position = SpatialVector3.zero()
+    cat.position = target.position.translated(dx=3.0)
+
+    cat.mind.current_intention = CatIntentionCandidate(
+        type="approach_cat",
+        target=CatApproachCatTarget(
+            cat_name=target.name,
+        ),
+        score=0.8,
+        reasons=["social_navigation_contract"],
+    )
+
+    started = u.cats_layer.execute_cat_intention(
+        cat, step_size=1.0,
+    )
+
+    assert isinstance(started, CatApproachStartedEvent)
+
+    route = u.quantum_space.find_cat_route(cat.name)
+
+    assert route is not None
+    assert route.route_id == started.route_id
+
+    return u, scene, cat, target, route
+
+
+def test_92_autonomous_social_approach_reaches_other_cat():
+
+    from cats.cat_basic_intention_result_state import (
+        CatApproachCompletedEvent,
+    )
+    from cats.cat_social_interaction_result_state import (
+        CatSocialMeetingEvent,
+    )
+
+    u, scene, cat, target, route = (
+        make_day0_social_navigation_probe()
+    )
+
+    cats = u.cats_layer
+
+    decisions = cat.mind.decision_count
+    needs = cat.needs.tick
+
+    before = cat.social_memory.record(target.name)
+    before_count = 0 if before is None else before.meet_count
+
+    other_before = target.social_memory.record(cat.name)
+    other_count = (
+        0 if other_before is None else other_before.meet_count
+    )
+
+    for step in (1, 2):
+
+        result = cats._tick_cat_autonomously(cat)
+
+        assert result.mode == "social_navigation"
+        assert route.current_step_index == step
+        assert cat.position == target.position.translated(
+            dx=3.0-step
+        )
+
+    result = cats._tick_cat_autonomously(cat)
+
+    assert result.mode == "social_navigation"
+    assert isinstance(
+        result.result, CatApproachCompletedEvent
+    )
+    assert isinstance(
+        result.result.social, CatSocialMeetingEvent
+    )
+
+    assert result.result.social.socialized
+
+    assert route.current_step_index == 3
+    assert route.has_arrived
+    assert not route.observation_active
+
+    assert cat.position == target.position
+    assert cat.current_layer == target.current_layer
+
+    assert cat.mind.current_intention is None
+    assert getattr(cat, "active_route_id", None) is None
+
+    assert cat.needs.tick == needs + 3
+    assert cat.mind.decision_count == decisions
+
+    assert (
+        cat.social_memory.record(target.name).meet_count
+        == before_count + 1
+    )
+
+    assert (
+        target.social_memory.record(cat.name).meet_count
+        == other_count + 1
+    )
+
+    memories = [
+        m for m in cat.memory.records()
+        if getattr(m.details, "route_id", None)
+        == route.route_id
+    ]
+
+    assert [m.event_type for m in memories] == [
+        "route_started",
+        "route_step",
+        "route_step",
+        "route_step",
+        "route_arrived",
+    ]
+
+
+def test_93_social_route_replans_when_target_moves():
+
+    u, scene, cat, target, original_route = (
+        make_day0_social_navigation_probe()
+    )
+
+    cats = u.cats_layer
+    space = u.quantum_space
+
+    assert cats._tick_cat_autonomously(
+        cat
+    ).mode == "social_navigation"
+
+    target.move_to(
+        target.position.translated(dy=3.0)
+    )
+
+    previous_position = cat.position
+
+    result = cats._tick_cat_autonomously(cat)
+
+    assert result.mode == "social_navigation"
+
+    replacement = space.find_cat_route(cat.name)
+
+    assert replacement is not None
+    assert replacement is not original_route
+
+    assert not original_route.observation_active
+    assert original_route.current_step_index == 1
+
+    assert replacement.start_position == previous_position
+    assert replacement.route_steps[-1] == target.position
+    assert replacement.current_step_index == 1
+
+    assert cat.position == replacement.current_position
+    assert cat.position != previous_position
+
+    assert original_route in space.cat_routes
+
+    assert len([
+        route for route in space.cat_routes
+        if route.cat_id == cat.name
+        and route.observation_active
+    ]) == 1
+
+
+def test_94_cancelled_social_intention_releases_route():
+
+    from cats.cat_mind import CatMind
+
+    u, scene, cat, target, route = (
+        make_day0_social_navigation_probe()
+    )
+
+    cats = u.cats_layer
+
+    assert cats._tick_cat_autonomously(
+        cat
+    ).mode == "social_navigation"
+
+    CatMind.clear_intention(
+        cat,
+        reason="cat_withdrew_social_intention",
+    )
+
+    result = cats._tick_cat_autonomously(cat)
+
+    assert result.mode != "social_navigation"
+    assert not route.observation_active
+    assert route.current_step_index == 1
+
+    assert route in u.quantum_space.cat_routes
+
+
+def test_95_social_route_cannot_follow_cat_to_other_layer():
+
+    u, scene, cat, target, route = (
+        make_day0_social_navigation_probe()
+    )
+
+    cats = u.cats_layer
+
+    assert cats._tick_cat_autonomously(
+        cat
+    ).mode == "social_navigation"
+
+    before = cat.social_memory.record(target.name)
+    before_count = 0 if before is None else before.meet_count
+
+    # Isolated invalidation fixture, not a real bar exit.
+    u.meeting_place.entities.remove(target)
+    target.current_layer = "quantum_layer"
+    target.location = "quantum_layer"
+
+    result = cats._tick_cat_autonomously(cat)
+
+    assert result.mode != "social_navigation"
+
+    assert not route.observation_active
+    assert route.current_step_index == 1
+
+    after = cat.social_memory.record(target.name)
+
+    assert (
+        0 if after is None else after.meet_count
+    ) == before_count
+
+    assert cat.current_layer == "meeting_place"

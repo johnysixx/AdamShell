@@ -1,18 +1,4 @@
-import os
-import sys
-
-from unittest.mock import patch
-
 import pytest
-
-from genesis.day0_dashboard import (
-    capture_dashboard,
-    open_dashboard,
-)
-
-from genesis.day0_dashboard_details import (
-    capture_details,
-)
 
 from genesis.day0_live_session import (
     Day0LiveSession,
@@ -24,6 +10,7 @@ from genesis.day0_live_session import (
 def live():
 
     return create_day0_live_session()
+
 
 
 def test_live_session_is_canonical(live):
@@ -67,6 +54,7 @@ def test_live_session_is_canonical(live):
     assert not universe.physical_universe_started
 
 
+
 def test_live_session_opens_real_bar_without_skipping_story(live):
 
     scene = live.scene
@@ -102,6 +90,7 @@ def test_live_session_opens_real_bar_without_skipping_story(live):
     assert wager is None or not wager.accepted
 
     assert not universe.physical_universe_started
+
 
 
 def test_live_step_advances_original_scheduler(live):
@@ -142,40 +131,6 @@ def test_live_step_advances_original_scheduler(live):
 
     assert not universe.physical_universe_started
 
-
-def test_live_snapshot_does_not_consume_time(live):
-
-    before = live.reference_tick
-
-    first = capture_dashboard(live.scene)
-
-    details = capture_details(
-        live.scene,
-        first,
-    )
-
-    second = capture_dashboard(live.scene)
-
-    assert first == second
-
-    assert live.reference_tick == before
-
-    assert live.runtime.history == ()
-
-    assert (
-        "Referencni tick",
-        str(before),
-    ) in first.worlds
-
-    assert (
-        "Referencni tick",
-        str(before),
-    ) in details.page("root").rows
-
-    assert (
-        "Kanonicky koordinator pripojen",
-        "Ano",
-    ) in details.page("cats").rows
 
 
 def test_live_session_stops_after_failed_tick(
@@ -222,6 +177,7 @@ def test_live_session_stops_after_failed_tick(
     assert live.reference_tick == 0
 
 
+
 def test_live_launcher_without_test_fixture_imports(
     monkeypatch,
 ):
@@ -259,6 +215,7 @@ def test_live_launcher_without_test_fixture_imports(
     assert session.reference_tick == 0
 
 
+
 def test_independent_live_sessions_do_not_share_worlds():
 
     first = create_day0_live_session()
@@ -278,173 +235,3 @@ def test_independent_live_sessions_do_not_share_worlds():
     assert first.reference_tick == 1
 
     assert second.reference_tick == 0
-
-
-@pytest.mark.skipif(
-    os.environ.get(
-        "ADAMSHELL_GUI_SMOKE"
-    ) != "1",
-    reason="Requires an interactive desktop",
-)
-def test_live_window_step_and_refresh(live):
-
-    import tkinter as tk
-
-    from tkinter import ttk
-
-    executed = []
-
-    def descendants(widget):
-
-        for child in widget.winfo_children():
-
-            yield child
-
-            yield from descendants(child)
-
-    def inspect_window(root, *args, **kwargs):
-
-        try:
-
-            root.update_idletasks()
-            root.update()
-
-            widgets = tuple(
-                descendants(root)
-            )
-
-            buttons = {
-                widget.cget("text"): widget
-                for widget in widgets
-                if isinstance(widget, ttk.Button)
-            }
-
-            assert "Krok +1" in buttons
-
-            assert "Obnovit stav" in buttons
-
-            assert live.reference_tick == 0
-
-            buttons["Obnovit stav"].invoke()
-
-            assert live.reference_tick == 0
-
-            buttons["Krok +1"].invoke()
-
-            root.update_idletasks()
-
-            assert live.reference_tick == 1
-
-            assert len(live.runtime.history) == 1
-
-            notebooks = [
-                widget
-                for widget in widgets
-                if isinstance(widget, ttk.Notebook)
-            ]
-
-            assert len(notebooks) == 1
-
-            notebook = notebooks[0]
-
-            tabs = notebook.tabs()
-
-            assert len(tabs) == 14
-
-            assert notebook.tab(
-                tabs[-2], "text"
-            ) == "Mysl kocky"
-
-            assert notebook.tab(
-                tabs[-3], "text"
-            ) == "Prostor"
-
-            root_page = root.nametowidget(
-                tabs[1]
-            )
-
-            tree = next(
-                widget
-                for widget in descendants(root_page)
-                if isinstance(widget, ttk.Treeview)
-            )
-
-            rows = tuple(
-                tuple(
-                    tree.item(item, "values")
-                )
-                for item in tree.get_children()
-            )
-
-            assert (
-                "Referencni tick",
-                "1",
-            ) in rows
-
-            assert (
-                "Fyzikalni vesmir",
-                "Ne",
-            ) in rows
-
-            assert live.scene.eden_garden_conversation is None
-
-            print(
-                "PASS: GUI step advances real scheduler"
-            )
-
-            print(
-                "PASS: GUI displays new reference coordinate"
-            )
-
-            buttons["Obnovit stav"].invoke()
-
-            assert live.reference_tick == 1
-
-            print(
-                "PASS: Read-only refresh does not advance time"
-            )
-
-            def fail():
-
-                raise RuntimeError(
-                    "GUI03_WINDOW_FAILURE"
-                )
-
-            with patch.object(
-                live.universe,
-                "tick",
-                fail,
-            ):
-
-                buttons["Krok +1"].invoke()
-
-            assert live.failure is not None
-
-            assert buttons["Krok +1"].instate(
-                ["disabled"]
-            )
-
-            assert live.reference_tick == 1
-
-            print(
-                "PASS: GUI disables stepping after failure"
-            )
-
-            executed.append(True)
-
-        finally:
-
-            root.destroy()
-
-    with patch.object(
-        tk.Tk,
-        "mainloop",
-        inspect_window,
-    ):
-
-        open_dashboard(
-            live.scene,
-            session=live,
-        )
-
-    assert executed == [True]

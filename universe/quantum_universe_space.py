@@ -455,6 +455,28 @@ class QuantumUniverseSpace:
 
     def create_cat_route(self, cat_id, route_steps, start_position, destination='bar_front_door'):
         route = QuantumCatRoute(cat_id=cat_id, route_steps=route_steps, start_position=start_position, destination=destination)
+
+        active = [
+            item for item in self.cat_routes
+            if item.cat_id == cat_id
+            and item.observation_active
+        ]
+
+        if len(active) == 1:
+            existing = active[0]
+
+            if (
+                existing.current_step_index == 0
+                and existing.destination == destination
+                and existing.start_position == start_position
+                and existing.current_position == start_position
+                and existing.route_steps == route.route_steps
+            ):
+                return existing
+
+        for previous in active:
+            previous.stop_observation()
+
         self.cat_routes.append(route)
         return route
 
@@ -584,9 +606,7 @@ class QuantumUniverseSpace:
                 )
 
                 manifested_cronenberg = (
-                    quantum_error.get(
-                        "cronenberg"
-                    )
+                    quantum_error.cronenberg
                 )
 
                 if (

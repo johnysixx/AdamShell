@@ -104,6 +104,16 @@ class CatNavigationSystem:
                 )
             )
 
+        if (
+            suggested_intent == "return_to_bar"
+            and cat.current_layer == "meeting_place"
+        ):
+            return CatNavigationNotOfferedResult(
+                reason="already_in_bar",
+                cat=cat.name,
+                suggested_intent=suggested_intent,
+            )
+
         start_position = (
             cat.position
         )
@@ -420,6 +430,12 @@ class CatNavigationSystem:
                 )
             )
 
+        if route.route_id != offer.route_id:
+            return CatNavigationOfferNotAcceptedResult(
+                reason="offered_route_mismatch",
+                cat=cat.name,
+            )
+
         offer.accepted = True
         offer.declined = False
 
@@ -504,6 +520,12 @@ class CatNavigationSystem:
         )
 
         if route is not None:
+            if route.route_id != offer.route_id:
+                return CatNavigationOfferNotDeclinedResult(
+                    reason="offered_route_mismatch",
+                    cat=cat.name,
+                )
+
             route.stop_observation()
 
         offer.accepted = False

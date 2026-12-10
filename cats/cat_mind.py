@@ -108,7 +108,10 @@ class CatMind:
 
         candidates = []
 
-        if observations.bar_known:
+        if (
+            observations.bar_known
+            and cat.current_layer != "meeting_place"
+        ):
             bar_score = 0.45
 
             if observations.bar_visible:
