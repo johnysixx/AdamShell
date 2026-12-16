@@ -230,9 +230,13 @@ class Day0CanonicalCats:
 
     def check_healthy(self):
 
-        require(
-            not self.universe.physical_universe_started,
-            "Canonical Day0 requires prefysical universe.",
+        from genesis.physical_continuation import (
+            require_day0_continuation,
+        )
+
+        require_day0_continuation(
+            self.universe,
+            "Canonical cats require verified physical origin.",
         )
 
         for slot in self.slots:

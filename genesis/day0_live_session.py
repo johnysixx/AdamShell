@@ -1,10 +1,14 @@
 """Production entry point for the shared prefysical Day0 runtime.
 
 The session creates one fresh in-memory universe.
-It never imports test fixtures and never starts physical Genesis.
+It never imports test fixtures. An existing session may continue after a verified managed physical origin.
 """
 
 import random
+
+from genesis.physical_continuation import (
+    require_day0_continuation,
+)
 
 from genesis.day0_canonical_cats import (
     CanonicalCatGenesisDay0,
@@ -107,6 +111,176 @@ class Day0LiveSession:
 
         return self._failure
 
+    def request_physical_origin(self, bar):
+        """Explicit technical entry point for a bar event.
+
+        This does not select or invent the narrative
+        event. Funding and physical activation remain
+        separate atomic operations.
+        """
+        from math import isfinite
+
+        universe = self.universe
+
+        if (
+            self._failure is not None
+            or self.runtime.failed_reference_tick
+            is not None
+        ):
+            raise RuntimeError(
+                "Failed session cannot authorize origin."
+            )
+
+        if (
+            self._stepping
+            or getattr(
+                universe,
+                "_reference_tick_in_progress",
+                False,
+            )
+        ):
+            raise RuntimeError(
+                "Physical origin requires a completed "
+                "reference boundary."
+            )
+
+        if (
+            universe.meeting_place is not bar
+            or getattr(bar, "universe", None)
+            is not universe
+        ):
+            raise ValueError(
+                "Foreign bar cannot authorize origin."
+            )
+
+        gate = getattr(
+            universe,
+            "_g01_managed_origin_gate",
+            None,
+        )
+
+        if (
+            gate is None
+            or not getattr(
+                universe,
+                "_g01_bar_origin_enabled",
+                False,
+            )
+            or gate.universe is not universe
+        ):
+            raise RuntimeError(
+                "Managed bar origin is not enabled."
+            )
+
+        if (
+            universe.world.get("energy_gate")
+            is not gate.public_state
+        ):
+            raise RuntimeError(
+                "Canonical energy gate publication changed."
+            )
+
+        birth_ledger = getattr(
+            universe,
+            "pre_cosmic_birth_energy",
+            None,
+        )
+
+        if (
+            birth_ledger is None
+            or birth_ledger.settlement is None
+            or getattr(
+                universe,
+                "pre_cosmic_quantum_entropy",
+                None,
+            ) is None
+        ):
+            raise RuntimeError(
+                "Prefysical energy sources are not installed."
+            )
+
+        if (
+            getattr(
+                self,
+                "_bar_origin_request_in_progress",
+                False,
+            )
+            or getattr(
+                universe,
+                "_g01_physical_origin_in_progress",
+                False,
+            )
+            or getattr(
+                universe,
+                "_g01_energy_transfer_in_progress",
+                False,
+            )
+        ):
+            raise RuntimeError(
+                "Physical origin request already in progress."
+            )
+
+        self._bar_origin_request_in_progress = True
+
+        try:
+            if getattr(
+                universe,
+                "physical_origin_receipt",
+                None,
+            ) is not None:
+
+                return gate.activate_physical_origin()
+
+            gate._verify_managed_energy_provenance()
+
+            threshold = gate.threshold_j
+
+            funded = gate.idea_energy_j
+
+            available = bar.energy_reservoir.energy_j
+
+            if (
+                not isfinite(threshold)
+                or threshold <= 0.0
+                or not isfinite(funded)
+                or funded < 0.0
+                or not isfinite(available)
+                or available < 0.0
+            ):
+                raise ValueError(
+                    "Invalid physical origin energy balance."
+                )
+
+            missing = max(
+                0.0,
+                threshold - funded,
+            )
+
+            if available < missing:
+
+                return None
+
+            if missing > 0.0:
+
+                gate.transfer_from_bar(
+                    bar,
+                    missing,
+                )
+
+            receipt = gate.activate_physical_origin()
+
+            if receipt is None:
+
+                raise RuntimeError(
+                    "Funded physical origin was not activated."
+                )
+
+            return receipt
+
+        finally:
+
+            self._bar_origin_request_in_progress = False
+
     def step(self):
 
         if self._failure is not None:
@@ -127,11 +301,14 @@ class Day0LiveSession:
 
             universe = self.universe
 
-            if universe.physical_universe_started:
+            require_day0_continuation(
+                universe,
+                "Day0 requires a verified physical origin.",
+            )
 
-                raise RuntimeError(
-                    "Day0 must remain prefysical."
-                )
+            physical_started = (
+                universe.physical_universe_started
+            )
 
             if (
                 universe._day0_concurrent_run
@@ -176,11 +353,29 @@ class Day0LiveSession:
                     "Unexpected reference clock advance."
                 )
 
-            if universe.physical_universe_started:
+            if (
+                universe.physical_universe_started
+                is not physical_started
+            ):
 
                 raise RuntimeError(
-                    "Unexpected physical universe."
+                    "Physical origin changed during reference step."
                 )
+
+            require_day0_continuation(
+                universe,
+                "Physical origin integrity changed.",
+            )
+
+            collector = getattr(
+                universe,
+                "pre_cosmic_quantum_entropy",
+                None,
+            )
+
+            if collector is not None:
+
+                collector.collect()
 
             return report
 
@@ -197,12 +392,55 @@ class Day0LiveSession:
             self._stepping = False
 
 
-def create_day0_live_session():
+def create_day0_live_session(
+    *,
+    capture_birth_energy=False,
+    capture_quantum_entropy=False,
+    managed_physical_origin=False,
+):
 
     # Reproducible startup parameters taken from
     # the verified shared Day0 scenario.
 
+    if type(managed_physical_origin) is not bool:
+        raise TypeError(
+            "Managed physical origin flag must be boolean."
+        )
+
+    if managed_physical_origin and (
+        capture_birth_energy is not True
+        or capture_quantum_entropy is not True
+    ):
+        raise ValueError(
+            "Managed physical origin requires both "
+            "prefysical energy capture policies."
+        )
+
+    if type(capture_quantum_entropy) is not bool:
+        raise TypeError(
+            "Quantum entropy capture flag must be boolean."
+        )
+
+    if type(capture_birth_energy) is not bool:
+        raise TypeError(
+            "Birth capture flag must be boolean."
+        )
+
     universe = Universe()
+
+    birth_energy = None
+
+    if capture_birth_energy:
+
+        from genesis.pre_cosmic_birth_energy import (
+            PreCosmicBirthEnergyLedger,
+        )
+
+        birth_energy = (
+            PreCosmicBirthEnergyLedger(universe)
+        )
+
+        universe.pre_cosmic_birth_energy = birth_energy
 
     registry = UniverseRegistry()
 
@@ -213,11 +451,17 @@ def create_day0_live_session():
 
     library = bootstrap.begin_library_origin()
 
+    if birth_energy is not None:
+        birth_energy.record("god_emergence")
+
     # Independent Idea Universe.
 
     idea = IdeaUniverse(universe)
 
     universe.idea_universe = idea
+
+    if birth_energy is not None:
+        birth_energy.record("idea_universe_birth")
 
     ideas = IdeaEntities(universe)
 
@@ -261,6 +505,20 @@ def create_day0_live_session():
         idea.add_entity(actor)
 
         actors[key] = actor
+
+        if birth_energy is not None:
+
+            if key == "lilith":
+
+                birth_energy.record(
+                    "lilith_birth"
+                )
+
+            elif key == "pazuzu_masculine_principle":
+
+                birth_energy.record(
+                    "pazuzu_masculine_principle_birth"
+                )
 
     actors["serpent"].access = (
         IdeaEntityAccessProfile(
@@ -319,6 +577,9 @@ def create_day0_live_session():
         defer_dice_vial=True,
     )
 
+    if birth_energy is not None:
+        birth_energy.settle(bar)
+
     if bar.entities or not library.god_present:
 
         raise RuntimeError(
@@ -365,6 +626,29 @@ def create_day0_live_session():
         raise RuntimeError(
             "Eden cannot precede the conversation."
         )
+
+    if capture_quantum_entropy:
+
+        from genesis.pre_cosmic_quantum_entropy import (
+            PreCosmicQuantumEntropyCollector,
+        )
+
+        universe.pre_cosmic_quantum_entropy = (
+            PreCosmicQuantumEntropyCollector(
+                universe
+            )
+        )
+
+    if managed_physical_origin:
+
+        from universe.energy_gate import EnergyGate
+
+        EnergyGate(
+            universe,
+            managed_origin=True,
+        )
+
+        universe._g01_bar_origin_enabled = True
 
     return Day0LiveSession(
         scene=scene,

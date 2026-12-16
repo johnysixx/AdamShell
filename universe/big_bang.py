@@ -75,7 +75,58 @@ class BigBang:
     def explode(self):
         return self.run_process()
 
+    def _require_managed_process_access(self):
+        universe = self.universe
+
+        if getattr(
+            universe,
+            "_g01_managed_origin_gate",
+            None,
+        ) is None:
+            return
+
+        if getattr(
+            universe,
+            "_g01_physical_origin_in_progress",
+            False,
+        ):
+            return
+
+        raise RuntimeError(
+            "Managed Big Bang must execute "
+            "inside the origin transaction."
+        )
+
     def run_process(self):
+        universe = self.universe
+
+        if getattr(
+            universe,
+            "_g01_managed_origin_gate",
+            None,
+        ) is not None:
+
+            if (
+                universe.big_bang is self
+                and self.result is not None
+                and getattr(
+                    universe,
+                    "physical_origin_receipt",
+                    None,
+                ) is not None
+            ):
+                return self.result
+
+            self._require_managed_process_access()
+
+        if self.result is not None:
+            return self.result
+
+        if self.state is not BigBangProcessState.READY:
+            raise RuntimeError(
+                "Big Bang process is not ready."
+            )
+
         self.begin()
         self.expand_spacetime()
         self.form_primordial_plasma()
@@ -202,5 +253,6 @@ class BigBang:
         return phase
 
     def write_to_world(self):
+        self._require_managed_process_access()
         self.universe.world["big_bang"] = self.public_state
         self.universe.world["cosmic_history"] = self.phases

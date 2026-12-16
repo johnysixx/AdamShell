@@ -65,9 +65,13 @@ class Day0SerpentExecution:
 
     def _verify_die(self):
 
-        require(
-            not self.universe.physical_universe_started,
-            "Canonical Day0 execution is prefysical.",
+        from genesis.physical_continuation import (
+            require_day0_continuation,
+        )
+
+        require_day0_continuation(
+            self.universe,
+            "Canonical Serpent execution requires verified physical origin.",
         )
 
         require(

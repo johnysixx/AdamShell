@@ -7,6 +7,10 @@ Runtime receipts are universe-internal observations.
 import math
 import random
 
+from genesis.physical_continuation import (
+    require_day0_continuation,
+)
+
 from dataclasses import dataclass
 
 from genesis.day0_canonical_cats import (
@@ -267,9 +271,9 @@ class Day0ConcurrentRun:
 
         scene = self.scene
 
-        require(
-            not universe.physical_universe_started,
-            "Concurrent Day0 is prefysical.",
+        require_day0_continuation(
+            universe,
+            "Concurrent runtime requires verified physical origin.",
         )
 
         require(

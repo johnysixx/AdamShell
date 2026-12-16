@@ -202,9 +202,13 @@ def _verify_presence(day0):
         "Guardian and seekers must be distinct.",
     )
 
-    require(
-        not universe.physical_universe_started,
-        "This guardian policy is prefysical.",
+    from genesis.physical_continuation import (
+        require_day0_continuation,
+    )
+
+    require_day0_continuation(
+        universe,
+        "Guardian requires verified physical origin.",
     )
 
 

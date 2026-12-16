@@ -193,6 +193,7 @@ class Universe:
         self.spacetime = None
         self.big_bang = None
         self.big_bang_started = False
+        self._big_bang_in_progress = False
         self.physical_universe_started = False
         self.universe_exists = False
         self.state = UniverseLifecycleState.PRE_UNIVERSE
@@ -244,7 +245,41 @@ class Universe:
         ]
         return snapshot
 
+    def _require_managed_origin_access(self):
+        if getattr(
+            self,
+            "_g01_managed_origin_gate",
+            None,
+        ) is None:
+            return
+
+        if getattr(
+            self,
+            "_g01_physical_origin_in_progress",
+            False,
+        ):
+            return
+
+        if getattr(
+            self,
+            "physical_origin_receipt",
+            None,
+        ) is not None:
+            return
+
+        raise RuntimeError(
+            "Managed physical origin requires "
+            "the energy-backed transaction."
+        )
+
     def start_big_bang(self):
+        self._require_managed_origin_access()
+
+        if self._big_bang_in_progress:
+            raise RuntimeError(
+                "Big Bang is already in progress."
+            )
+
         if self.big_bang_started:
             UniverseLogger.event(
                 'BIG BANG ALREADY STARTED'
@@ -261,25 +296,56 @@ class Universe:
 
             return self.big_bang.result
 
-        self.big_bang = BigBang(self)
-
-        result = self.big_bang.explode()
-
-        self.big_bang_started = True
-        self.physical_universe_started = True
-        self.universe_exists = True
-        self.state = (
-            UniverseLifecycleState.PHYSICAL_UNIVERSE
+        previous_origin = (
+            self.big_bang,
+            self.big_bang_started,
+            self.physical_universe_started,
+            self.universe_exists,
+            self.state,
         )
 
-        UniverseLogger.boot(
-            'PHYSICAL UNIVERSE STARTED'
-        )
-        UniverseLogger.boot(
-            'THE UNIVERSE EXISTS'
-        )
+        previous_world = self.world.copy()
 
-        return result
+        self._big_bang_in_progress = True
+
+        try:
+            candidate = BigBang(self)
+
+            result = candidate.explode()
+
+            self.big_bang = candidate
+            self.big_bang_started = True
+            self.physical_universe_started = True
+            self.universe_exists = True
+            self.state = (
+                UniverseLifecycleState.PHYSICAL_UNIVERSE
+            )
+
+            UniverseLogger.boot(
+                'PHYSICAL UNIVERSE STARTED'
+            )
+            UniverseLogger.boot(
+                'THE UNIVERSE EXISTS'
+            )
+
+            return result
+
+        except BaseException:
+            (
+                self.big_bang,
+                self.big_bang_started,
+                self.physical_universe_started,
+                self.universe_exists,
+                self.state,
+            ) = previous_origin
+
+            self.world.clear()
+            self.world.update(previous_world)
+
+            raise
+
+        finally:
+            self._big_bang_in_progress = False
 
     def hear(self, word, *, _event_sink=None):
         # Normal calls emit immediately. Transactional replay
@@ -519,6 +585,32 @@ class Universe:
         self.last_energy_delta = self.last_energy_gain - self.last_pressure_cost
 
     def enable_physics(self, law):
+        self._require_managed_origin_access()
+
+        if getattr(
+            self,
+            "_g01_managed_origin_gate",
+            None,
+        ) is not None:
+
+            if (
+                law == "time"
+                and isinstance(
+                    self.physics.get("time"),
+                    UniverseTimeState,
+                )
+            ):
+                return
+
+            if (
+                law == "gravity"
+                and isinstance(
+                    self.physics.get("gravity"),
+                    UniverseGravityState,
+                )
+            ):
+                return
+
         if law == 'time':
             self.physics['time'] = (
                 UniverseTimeState()
@@ -545,9 +637,30 @@ class Universe:
         UniverseLogger.event('Quantum layers enabled')
 
     def boot_physics(self):
+        self._require_managed_origin_access()
+
         self.enable_physics('light')
-        self.enable_physics('time')
-        self.enable_physics('gravity')
+
+        # Legacy preparation remains available before
+        # physical origin. Live clocks must not restart.
+        if (
+            not self.big_bang_started
+            or not isinstance(
+                self.physics.get('time'),
+                UniverseTimeState,
+            )
+        ):
+            self.enable_physics('time')
+
+        if (
+            not self.big_bang_started
+            or not isinstance(
+                self.physics.get('gravity'),
+                UniverseGravityState,
+            )
+        ):
+            self.enable_physics('gravity')
+
         self.enable_physics('space')
         self.enable_physics('energy')
         self.bind_spacetime()
@@ -557,6 +670,16 @@ class Universe:
         UniverseLogger.event(f"Quantum state: enabled={self.quantum_state.enabled} superposition={self.quantum_state.superposition} collapsed={self.quantum_state.collapsed}")
 
     def tick_time(self):
+        # Managed physical time advances exclusively
+        # through the canonical spacetime operation.
+        # Keep the old API callable for compatibility.
+        if getattr(
+            self,
+            "_g01_managed_origin_gate",
+            None,
+        ) is not None:
+            return
+
         time_state = self.physics['time']
 
         if not isinstance(
@@ -576,9 +699,115 @@ class Universe:
         return self.energy_pool
 
     def bind_spacetime(self):
+        self._require_managed_origin_access()
+
+        # The canonical physical spacetime has one identity
+        # after cosmic origin. Rebinding only republishes it.
+        if (
+            self.big_bang_started
+            and self.spacetime is not None
+        ):
+            self.world['spacetime'] = self.spacetime
+            return
+
         self.spacetime = UniverseSpacetimeState()
         self.world['spacetime'] = self.spacetime
         UniverseLogger.event('time and space are bound into spacetime')
+
+    def _advance_managed_physical_clock(
+        self,
+        spacetime,
+        gravity,
+        curvature_delta,
+    ):
+        """Advance the two physical clock states together.
+
+        This single-threaded boundary owns the clock
+        coordinate, curvature and time pressure only.
+        Symbolic energy accounting remains separate.
+        """
+        time_state = self.physics["time"]
+
+        if (
+            not self.physical_universe_started
+            or not isinstance(
+                time_state,
+                UniverseTimeState,
+            )
+        ):
+            raise RuntimeError(
+                "Managed physical clock is not initialized."
+            )
+
+        axis = spacetime.time_axis
+
+        if time_state.tick != axis.tick:
+            raise RuntimeError(
+                "Physical clock divergence detected."
+            )
+
+        if getattr(
+            self,
+            "_g01_physical_clock_in_progress",
+            False,
+        ):
+            raise RuntimeError(
+                "Physical clock advance is already in progress."
+            )
+
+        previous_tick = time_state.tick
+        previous_pressure = time_state.pressure
+        previous_axis_tick = axis.tick
+        previous_curvature = spacetime.curvature
+
+        missing = object()
+
+        previous_guard = getattr(
+            self,
+            "_g01_physical_clock_in_progress",
+            missing,
+        )
+
+        self._g01_physical_clock_in_progress = True
+
+        try:
+            spacetime.advance(curvature_delta)
+
+            time_state.advance()
+
+            if (
+                time_state.tick != previous_tick + 1
+                or axis.tick != previous_axis_tick + 1
+                or time_state.tick != axis.tick
+            ):
+                raise RuntimeError(
+                    "Physical clock advance mismatch."
+                )
+
+            if gravity and gravity.enabled:
+                UniverseLogger.event(
+                    f"SPACETIME TICK={axis.tick} "
+                    f"DELTA={curvature_delta:.2f} "
+                    f"CURVATURE={spacetime.curvature:.2f}"
+                )
+
+        except BaseException:
+            time_state.tick = previous_tick
+            time_state.pressure = previous_pressure
+
+            axis.tick = previous_axis_tick
+
+            spacetime.curvature = previous_curvature
+
+            raise
+
+        finally:
+            if previous_guard is missing:
+                del self._g01_physical_clock_in_progress
+            else:
+                self._g01_physical_clock_in_progress = (
+                    previous_guard
+                )
 
     def tick_spacetime(self):
         spacetime = self.spacetime
@@ -592,6 +821,20 @@ class Universe:
             curvature_delta = (
                 gravity.curvature_delta
             )
+        if getattr(
+            self,
+            "_g01_managed_origin_gate",
+            None,
+        ) is not None:
+
+            self._advance_managed_physical_clock(
+                spacetime,
+                gravity,
+                curvature_delta,
+            )
+
+            return
+
         spacetime.advance(curvature_delta)
         if gravity and gravity.enabled:
             UniverseLogger.event(f"SPACETIME TICK={spacetime.time_axis.tick} DELTA={curvature_delta:.2f} CURVATURE={spacetime.curvature:.2f}")
