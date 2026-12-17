@@ -13,6 +13,13 @@ from universe.stars_process_state import (
 class Stars:
 
     def __init__(self, universe, source_clouds=None):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(universe, 'stars')
+
         self.universe = universe
         self.source_clouds = source_clouds
         self.name = "stars"
@@ -55,9 +62,23 @@ class Stars:
         }
 
     def _refresh_public_state(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'stars')
+
         self.public_state = self._build_public_state()
 
     def form_first_stars(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'stars')
+
         return (
             self.universe
             .quantum_error_boundary.execute(
@@ -68,6 +89,13 @@ class Stars:
         )
 
     def _form_first_stars_unprotected(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'stars')
+
         if self.source_clouds is not None:
             germinal_clouds = self.source_clouds
         else:
@@ -167,6 +195,13 @@ class Stars:
         return self.result
 
     def record_history(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'stars')
+
         history = self.universe.world.setdefault("cosmic_history", [])
 
         history.append(
@@ -179,5 +214,12 @@ class Stars:
         )
 
     def write_to_world(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'stars')
+
         self._refresh_public_state()
         self.universe.world["stars"] = self.public_state

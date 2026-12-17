@@ -255,4 +255,4 @@ class BigBang:
     def write_to_world(self):
         self._require_managed_process_access()
         self.universe.world["big_bang"] = self.public_state
-        self.universe.world["cosmic_history"] = self.phases
+        self.universe.world["cosmic_history"] = list(self.phases)

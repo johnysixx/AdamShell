@@ -15,6 +15,13 @@ from universe.isotopes import Isotopes
 class RadioactiveDecay:
 
     def __init__(self, universe):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(universe, 'radioactive_decay')
+
         self.universe = universe
         self.name = "radioactive_decay"
         self.type = "decay_time_layer"
@@ -59,9 +66,23 @@ class RadioactiveDecay:
         }
 
     def _refresh_public_state(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'radioactive_decay')
+
         self.public_state = self._build_public_state()
 
     def define_reference_decay(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'radioactive_decay')
+
         return (
             self.universe
             .quantum_error_boundary.execute(
@@ -74,6 +95,13 @@ class RadioactiveDecay:
         )
 
     def _define_reference_decay_unprotected(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'radioactive_decay')
+
         self.ensure_isotopes()
 
         self.create_decay_pattern(
@@ -136,6 +164,13 @@ class RadioactiveDecay:
         return self.result
 
     def ensure_isotopes(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'radioactive_decay')
+
         if not self.isotopes_layer.isotopes:
             self.isotopes_layer.form_reference_isotopes()
 
@@ -149,6 +184,13 @@ class RadioactiveDecay:
         time_scale,
         use
     ):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'radioactive_decay')
+
         known_isotopes = self.isotopes_layer.isotopes
 
         if isotope_name not in known_isotopes:
@@ -183,6 +225,13 @@ class RadioactiveDecay:
         return decay_pattern
 
     def record_history(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'radioactive_decay')
+
         history = self.universe.world.setdefault("cosmic_history", [])
 
         history.append(
@@ -199,5 +248,12 @@ class RadioactiveDecay:
         )
 
     def write_to_world(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'radioactive_decay')
+
         self._refresh_public_state()
         self.universe.world["radioactive_decay"] = self.public_state

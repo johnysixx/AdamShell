@@ -17,6 +17,13 @@ from universe.planetary_material_result_state import (
 class PlanetaryMaterials:
 
     def __init__(self, universe):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(universe, 'planetary_material_layer')
+
         self.universe = universe
         self.name = "planetary_materials"
         self.type = "planetary_material_layer"
@@ -61,9 +68,23 @@ class PlanetaryMaterials:
         }
 
     def _refresh_public_state(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'planetary_material_layer')
+
         self.public_state = self._build_public_state()
 
     def materialize(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'planetary_material_layer')
+
         return (
             self.universe
             .quantum_error_boundary.execute(
@@ -74,6 +95,13 @@ class PlanetaryMaterials:
         )
 
     def _materialize_unprotected(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'planetary_material_layer')
+
         planets_layer = getattr(
             self.universe,
             "planets_layer",
@@ -157,6 +185,13 @@ class PlanetaryMaterials:
         return self.result
 
     def make_available(self, material_name, possible_materials):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'planetary_material_layer')
+
         material = possible_materials.get(material_name)
 
         if material is None:
@@ -175,6 +210,13 @@ class PlanetaryMaterials:
         )
 
     def record_history(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'planetary_material_layer')
+
         history = self.universe.world.setdefault("cosmic_history", [])
 
         history.append(
@@ -187,5 +229,12 @@ class PlanetaryMaterials:
         )
 
     def write_to_world(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'planetary_material_layer')
+
         self._refresh_public_state()
         self.universe.world["planetary_material_layer"] = self.public_state

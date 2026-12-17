@@ -15,6 +15,13 @@ from universe.isotopes import Isotopes
 class AtomicTime:
 
     def __init__(self, universe):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(universe, 'atomic_time')
+
         self.universe = universe
         self.name = "atomic_time"
         self.type = "precision_time_layer"
@@ -60,9 +67,23 @@ class AtomicTime:
         }
 
     def _refresh_public_state(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'atomic_time')
+
         self.public_state = self._build_public_state()
 
     def define_si_second(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'atomic_time')
+
         return (
             self.universe
             .quantum_error_boundary.execute(
@@ -75,6 +96,13 @@ class AtomicTime:
         )
 
     def _define_si_second_unprotected(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'atomic_time')
+
         self.ensure_isotopes()
 
         isotopes = self.isotopes_layer.isotopes
@@ -145,12 +173,26 @@ class AtomicTime:
         return self.result
 
     def ensure_isotopes(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'atomic_time')
+
         if not self.isotopes_layer.isotopes:
             self.isotopes_layer.form_reference_isotopes()
 
         self.atomic_time_state.isotopes_available = True
 
     def record_history(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'atomic_time')
+
         history = self.universe.world.setdefault("cosmic_history", [])
 
         history.append(
@@ -164,5 +206,12 @@ class AtomicTime:
         )
 
     def write_to_world(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'atomic_time')
+
         self._refresh_public_state()
         self.universe.world["atomic_time"] = self.public_state

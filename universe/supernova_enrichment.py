@@ -17,6 +17,13 @@ from universe.supernova_enrichment_result_state import (
 class SupernovaEnrichment:
 
     def __init__(self, universe):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(universe, 'supernova_enrichment')
+
         self.universe = universe
         self.name = "supernova_enrichment"
         self.type = "stellar_enrichment_process"
@@ -70,9 +77,23 @@ class SupernovaEnrichment:
         }
 
     def _refresh_public_state(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'supernova_enrichment')
+
         self.public_state = self._build_public_state()
 
     def enrich_space(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'supernova_enrichment')
+
         return (
             self.universe
             .quantum_error_boundary.execute(
@@ -83,6 +104,13 @@ class SupernovaEnrichment:
         )
 
     def _enrich_space_unprotected(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'supernova_enrichment')
+
         stars_layer = getattr(
             self.universe,
             "stars_layer",
@@ -251,6 +279,13 @@ class SupernovaEnrichment:
         return self.result
 
     def record_history(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'supernova_enrichment')
+
         history = self.universe.world.setdefault(
             "cosmic_history",
             [],
@@ -268,6 +303,13 @@ class SupernovaEnrichment:
         )
 
     def write_to_world(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'supernova_enrichment')
+
         self._refresh_public_state()
 
         self.universe.world["supernova_enrichment"] = (

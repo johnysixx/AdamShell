@@ -15,6 +15,13 @@ from universe.periodic_table import PeriodicTable
 class Isotopes:
 
     def __init__(self, universe):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(universe, 'isotopes')
+
         self.universe = universe
         self.name = "isotopes"
         self.type = "isotope_layer"
@@ -60,9 +67,23 @@ class Isotopes:
         }
 
     def _refresh_public_state(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'isotopes')
+
         self.public_state = self._build_public_state()
 
     def form_reference_isotopes(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'isotopes')
+
         return (
             self.universe
             .quantum_error_boundary.execute(
@@ -75,6 +96,13 @@ class Isotopes:
         )
 
     def _form_reference_isotopes_unprotected(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'isotopes')
+
         self.ensure_periodic_table()
 
         self.create_isotope(1, 1, "stable", ["atoms", "water"])
@@ -122,12 +150,26 @@ class Isotopes:
         return self.result
 
     def ensure_periodic_table(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'isotopes')
+
         if not self.periodic_table.elements:
             self.periodic_table.build_known_table()
 
         self.isotope_state.periodic_table_available = True
 
     def create_isotope(self, atomic_number, mass_number, stability, future_use):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'isotopes')
+
         element = self.periodic_table.get_element(atomic_number)
 
         isotope = Isotope(
@@ -142,6 +184,13 @@ class Isotopes:
         return isotope
 
     def record_history(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'isotopes')
+
         history = self.universe.world.setdefault("cosmic_history", [])
 
         history.append(
@@ -154,5 +203,12 @@ class Isotopes:
         )
 
     def write_to_world(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'isotopes')
+
         self._refresh_public_state()
         self.universe.world["isotopes"] = self.public_state

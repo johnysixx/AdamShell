@@ -15,6 +15,13 @@ from universe.primordial_objects import PrimordialElement
 class CosmicClouds:
 
     def __init__(self, universe):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(universe, 'cosmic_clouds')
+
         self.universe = universe
         self.name = "cosmic_clouds"
         self.type = "cosmic_structure_layer"
@@ -63,9 +70,23 @@ class CosmicClouds:
         }
 
     def _refresh_public_state(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'cosmic_clouds')
+
         self.public_state = self._build_public_state()
 
     def form_germinal_clouds(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'cosmic_clouds')
+
         return (
             self.universe
             .quantum_error_boundary.execute(
@@ -78,6 +99,13 @@ class CosmicClouds:
         )
 
     def _form_germinal_clouds_unprotected(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'cosmic_clouds')
+
         big_bang = getattr(
             self.universe,
             "big_bang",
@@ -213,6 +241,13 @@ class CosmicClouds:
         return self.result
 
     def record_history(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'cosmic_clouds')
+
         history = self.universe.world.setdefault(
             "cosmic_history",
             [],
@@ -230,6 +265,13 @@ class CosmicClouds:
         )
 
     def write_to_world(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'cosmic_clouds')
+
         self._refresh_public_state()
 
         self.universe.world["cosmic_clouds"] = (

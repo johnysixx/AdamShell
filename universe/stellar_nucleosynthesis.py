@@ -33,6 +33,13 @@ STELLAR_ELEMENT_SPECS = (
 class StellarNucleosynthesis:
 
     def __init__(self, universe):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(universe, 'stellar_nucleosynthesis')
+
         self.universe = universe
         self.name = "stellar_nucleosynthesis"
         self.type = "stellar_element_process"
@@ -82,9 +89,23 @@ class StellarNucleosynthesis:
         }
 
     def _refresh_public_state(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'stellar_nucleosynthesis')
+
         self.public_state = self._build_public_state()
 
     def forge_elements_up_to_iron(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'stellar_nucleosynthesis')
+
         stars_layer = getattr(
             self.universe,
             "stars_layer",
@@ -221,6 +242,13 @@ class StellarNucleosynthesis:
         symbol,
         atomic_number,
     ):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'stellar_nucleosynthesis')
+
         self.elements_up_to_iron[name] = ChemicalElement(
             name=name,
             symbol=symbol,
@@ -232,6 +260,13 @@ class StellarNucleosynthesis:
         )
 
     def record_history(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'stellar_nucleosynthesis')
+
         history = self.universe.world.setdefault("cosmic_history", [])
 
         history.append(
@@ -245,6 +280,13 @@ class StellarNucleosynthesis:
         )
 
     def write_to_world(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'stellar_nucleosynthesis')
+
         self._refresh_public_state()
 
         self.universe.world["stellar_nucleosynthesis"] = (

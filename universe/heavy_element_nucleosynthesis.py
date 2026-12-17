@@ -42,6 +42,13 @@ def _public_heavy_element_snapshot(element):
 class HeavyElementNucleosynthesis:
 
     def __init__(self, universe):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(universe, 'heavy_element_nucleosynthesis')
+
         self.universe = universe
         self.name = "heavy_element_nucleosynthesis"
         self.type = "post_iron_element_process"
@@ -87,9 +94,23 @@ class HeavyElementNucleosynthesis:
         }
 
     def _refresh_public_state(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'heavy_element_nucleosynthesis')
+
         self.public_state = self._build_public_state()
 
     def forge_heavy_elements(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'heavy_element_nucleosynthesis')
+
         nucleosynthesis_layer = getattr(
             self.universe,
             "stellar_nucleosynthesis_layer",
@@ -211,6 +232,13 @@ class HeavyElementNucleosynthesis:
         symbol,
         atomic_number,
     ):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'heavy_element_nucleosynthesis')
+
         self.heavy_elements[name] = ChemicalElement(
             name=name,
             symbol=symbol,
@@ -227,6 +255,13 @@ class HeavyElementNucleosynthesis:
         )
 
     def update_enriched_clouds(self, enriched_clouds):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'heavy_element_nucleosynthesis')
+
         for cloud in enriched_clouds:
             if not isinstance(cloud, StellarMaterialCloud):
                 raise TypeError(
@@ -240,6 +275,13 @@ class HeavyElementNucleosynthesis:
         self.process_state.enriched_clouds_updated = True
 
     def record_history(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'heavy_element_nucleosynthesis')
+
         history = self.universe.world.setdefault("cosmic_history", [])
 
         history.append(
@@ -254,6 +296,13 @@ class HeavyElementNucleosynthesis:
         )
 
     def write_to_world(self):
+
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'heavy_element_nucleosynthesis')
 
         self._refresh_public_state()
 

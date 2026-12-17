@@ -281,6 +281,33 @@ class Day0LiveSession:
 
             self._bar_origin_request_in_progress = False
 
+    @property
+    def primordial_evolution(self):
+
+        return getattr(
+            self,
+            "_primordial_evolution",
+            None,
+        )
+
+    def enable_primordial_evolution(
+        self,
+        *,
+        expansion_per_tick,
+        temperature_threshold,
+    ):
+        """Enable automatic evolution at physical zero."""
+
+        from genesis.primordial_evolution import (
+            PrimordialEvolution,
+        )
+
+        return PrimordialEvolution.attach(
+            self,
+            expansion_per_tick=expansion_per_tick,
+            temperature_threshold=temperature_threshold,
+        )
+
     def step(self):
 
         if self._failure is not None:
@@ -328,9 +355,27 @@ class Day0LiveSession:
                     "Concurrent runtime already failed."
                 )
 
+            evolution = self.primordial_evolution
+
+            previous_cosmology = None
+
+            if evolution is not None:
+
+                previous_cosmology = evolution.before_step()
+
             previous = self.reference_tick
 
-            report = universe.tick()
+            if evolution is not None:
+
+                self._g02_evolution_stage = "reference"
+
+            try:
+
+                report = universe.tick()
+
+            finally:
+
+                self._g02_evolution_stage = None
 
             if not report.ok:
 
@@ -376,6 +421,26 @@ class Day0LiveSession:
             if collector is not None:
 
                 collector.collect()
+
+            if self.primordial_evolution is not evolution:
+
+                raise RuntimeError(
+                    "Primordial evolution binding changed."
+                )
+
+            if evolution is not None:
+
+                self._g02_evolution_stage = "after"
+
+                try:
+
+                    evolution.after_step(
+                        previous_cosmology
+                    )
+
+                finally:
+
+                    self._g02_evolution_stage = None
 
             return report
 

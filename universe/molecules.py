@@ -13,6 +13,13 @@ from universe.periodic_table import PeriodicTable
 class Molecules:
 
     def __init__(self, universe):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(universe, 'molecules')
+
         self.universe = universe
         self.name = "molecules"
         self.type = "molecular_layer"
@@ -57,9 +64,23 @@ class Molecules:
         }
 
     def _refresh_public_state(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'molecules')
+
         self.public_state = self._build_public_state()
 
     def form_reference_molecules(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'molecules')
+
         return (
             self.universe
             .quantum_error_boundary.execute(
@@ -72,6 +93,13 @@ class Molecules:
         )
 
     def _form_reference_molecules_unprotected(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'molecules')
+
         self.ensure_periodic_table()
 
         self.create_molecule(
@@ -152,6 +180,13 @@ class Molecules:
         return self.result
 
     def ensure_periodic_table(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'molecules')
+
         if not self.periodic_table.elements:
             self.periodic_table.build_known_table()
 
@@ -166,6 +201,13 @@ class Molecules:
         meaning,
         future_use,
     ):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'molecules')
+
         molecule = ChemicalMolecule(
             name=name,
             formula=formula,
@@ -180,6 +222,13 @@ class Molecules:
         return molecule
 
     def create_alcohol(self, name, formula, components, meaning):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'molecules')
+
         molecule = ChemicalMolecule(
             name=name,
             formula=formula,
@@ -200,6 +249,13 @@ class Molecules:
         return molecule
 
     def resolve_elements(self, components):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'molecules')
+
         if not isinstance(components, dict):
             raise TypeError(
                 "components must be an element-name-to-count map"
@@ -227,6 +283,13 @@ class Molecules:
         return resolved_components
 
     def record_history(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'molecules')
+
         history = self.universe.world.setdefault("cosmic_history", [])
 
         history.append(
@@ -239,5 +302,12 @@ class Molecules:
         )
 
     def write_to_world(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'molecules')
+
         self._refresh_public_state()
         self.universe.world["molecules"] = self.public_state

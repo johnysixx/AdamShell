@@ -14,6 +14,13 @@ from universe.stellar_system_objects import StellarSystem
 class Planets:
 
     def __init__(self, universe):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(universe, 'planets')
+
         self.universe = universe
         self.name = "planets"
         self.type = "planetary_layer"
@@ -91,9 +98,23 @@ class Planets:
         }
 
     def _refresh_public_state(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'planets')
+
         self.public_state = self._build_public_state()
 
     def form_planets(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'planets')
+
         return (
             self.universe
             .quantum_error_boundary.execute(
@@ -104,6 +125,13 @@ class Planets:
         )
 
     def _form_planets_unprotected(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'planets')
+
         systems_layer = getattr(
             self.universe,
             "stellar_systems_layer",
@@ -291,6 +319,13 @@ class Planets:
         return self.result
 
     def record_history(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'planets')
+
         history = self.universe.world.setdefault("cosmic_history", [])
 
         history.append(
@@ -303,6 +338,13 @@ class Planets:
         )
 
     def write_to_world(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'planets')
+
         self._refresh_public_state()
         self.universe.world["planets"] = self.public_state
 

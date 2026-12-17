@@ -27,6 +27,13 @@ from universe.universe_tick_result_state import (
 
 
 def advance_reference_tick(universe, *, advance_bar=False):
+
+    from genesis.primordial_evolution_access import (
+        require_reference_access,
+    )
+
+    require_reference_access(universe)
+
     if type(advance_bar) is not bool:
         raise TypeError(
             "advance_bar must be a boolean."
@@ -110,6 +117,12 @@ def _dispatch(
     physical_started,
     advance_bar,
 ):
+    from genesis.primordial_evolution_access import (
+        require_physical_clock_access,
+    )
+
+    require_physical_clock_access(universe)
+
     phases = []
 
     # Store object references as well as identity keys.

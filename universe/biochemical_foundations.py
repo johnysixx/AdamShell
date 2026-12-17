@@ -19,6 +19,13 @@ from universe.planetary_material_objects import (
 class BiochemicalFoundations:
 
     def __init__(self, universe):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(universe, 'biochemical_foundations')
+
         self.universe = universe
         self.name = "biochemical_foundations"
         self.type = "biochemical_foundation_layer"
@@ -65,9 +72,23 @@ class BiochemicalFoundations:
         }
 
     def _refresh_public_state(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'biochemical_foundations')
+
         self.public_state = self._build_public_state()
 
     def form_biochemical_foundations(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'biochemical_foundations')
+
         return (
             self.universe
             .quantum_error_boundary.execute(
@@ -80,6 +101,13 @@ class BiochemicalFoundations:
         )
 
     def _form_biochemical_foundations_unprotected(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'biochemical_foundations')
+
         materials_layer = getattr(
             self.universe,
             "planetary_materials_layer",
@@ -173,6 +201,13 @@ class BiochemicalFoundations:
         return self.result
 
     def add_compound(self, name, compound_type, requires, future_use):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'biochemical_foundations')
+
         compound = BiochemicalCompound(
             name=name,
             compound_type=compound_type,
@@ -183,6 +218,13 @@ class BiochemicalFoundations:
         return compound
 
     def record_history(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'biochemical_foundations')
+
         history = self.universe.world.setdefault("cosmic_history", [])
 
         history.append(
@@ -195,5 +237,12 @@ class BiochemicalFoundations:
         )
 
     def write_to_world(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'biochemical_foundations')
+
         self._refresh_public_state()
         self.universe.world["biochemical_foundations"] = self.public_state

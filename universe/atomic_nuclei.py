@@ -14,6 +14,13 @@ from universe.physical_formation_result_state import (
 class AtomicNuclei:
 
     def __init__(self, universe):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(universe, 'atomic_nuclei')
+
         self.universe = universe
         self.name = "atomic_nuclei"
         self.type = "nuclear_layer"
@@ -58,9 +65,23 @@ class AtomicNuclei:
         }
 
     def _refresh_public_state(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'atomic_nuclei')
+
         self.public_state = self._build_public_state()
 
     def form_light_nuclei(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'atomic_nuclei')
+
         return (
             self.universe
             .quantum_error_boundary.execute(
@@ -73,6 +94,13 @@ class AtomicNuclei:
         )
 
     def _form_light_nuclei_unprotected(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'atomic_nuclei')
+
         self.state = AtomicNucleiProcessState.FORMED
 
         self.add_nucleus(
@@ -129,6 +157,13 @@ class AtomicNuclei:
         return self.result
 
     def add_nucleus(self, name, protons, neutrons, element_name):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'atomic_nuclei')
+
         self.nuclei[name] = AtomicNucleus(
             name=name,
             element_name=element_name,
@@ -137,6 +172,13 @@ class AtomicNuclei:
         )
 
     def record_history(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'atomic_nuclei')
+
         history = self.universe.world.setdefault("cosmic_history", [])
 
         history.append(
@@ -149,5 +191,12 @@ class AtomicNuclei:
         )
 
     def write_to_world(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'atomic_nuclei')
+
         self._refresh_public_state()
         self.universe.world["atomic_nuclei"] = self.public_state

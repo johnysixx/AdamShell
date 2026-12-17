@@ -1,3 +1,5 @@
+from dataclasses import fields
+
 from universe.physical_record_state import CosmicHistoryEvent
 from universe.particle_objects import (
     CompositeParticle,
@@ -31,6 +33,7 @@ class Particles:
 
         self.particle_state = ParticleFormationState()
         self.result = None
+        self._formation_in_progress = False
 
         self.public_state = self._build_public_state()
 
@@ -83,19 +86,270 @@ class Particles:
     def _refresh_public_state(self):
         self.public_state = self._build_public_state()
 
+    def _require_cosmology_access(self):
+
+        universe = self.universe
+
+        if (
+            hasattr(universe, "primordial_cosmology")
+            or hasattr(
+                universe,
+                "primordial_particle_formation",
+            )
+        ):
+
+            from universe.primordial_particle_formation import (
+                require_particle_formation_access,
+            )
+
+            require_particle_formation_access(self)
+
     def form_particles(self):
+        self._require_cosmology_access()
+
+        if self._formation_in_progress:
+
+            raise RuntimeError(
+                "Particle formation already in progress."
+            )
+
+        if self.result is not None:
+
+            if (
+                self.state is not ParticlesProcessState.FORMED
+                or self.universe.world.get("particles")
+                is not self.public_state
+            ):
+
+                raise RuntimeError(
+                    "Completed particle publication is not current."
+                )
+
+            return self.result
+
         return (
             self.universe
             .quantum_error_boundary.execute(
                 operation=(
-                    self._form_particles_unprotected
+                    self._form_particles_atomic
                 ),
                 source_component="particles",
                 source_operation="form_particles",
             )
         )
 
+    def _form_particles_atomic(self):
+        """Rollback one formation attempt before error publication."""
+
+        self._require_cosmology_access()
+
+        if self._formation_in_progress:
+
+            raise RuntimeError(
+                "Particle formation already in progress."
+            )
+
+        if self.state is not ParticlesProcessState.READY:
+
+            raise RuntimeError(
+                "Particle formation is not ready."
+            )
+
+        universe = self.universe
+
+        world = universe.world
+
+        previous_world = world.copy()
+
+        previous_history = world.get(
+            "cosmic_history"
+        )
+
+        had_history = "cosmic_history" in world
+
+        if had_history and not isinstance(
+            previous_history,
+            list,
+        ):
+
+            raise TypeError(
+                "Cosmic history must use a list."
+            )
+
+        history_events = (
+            tuple(previous_history)
+            if had_history
+            else ()
+        )
+
+        if (
+            had_history
+            and universe.big_bang is not None
+            and previous_history is universe.big_bang.phases
+        ):
+
+            raise RuntimeError(
+                "Origin and cosmic history must be separate."
+            )
+
+        registry_names = (
+            "elementary_particles",
+            "composite_particles",
+            "fields",
+            "interactions",
+        )
+
+        previous_registries = tuple(
+            (
+                name,
+                getattr(self, name),
+                dict(getattr(self, name)),
+            )
+            for name in registry_names
+        )
+
+        previous_formation = self.particle_state
+
+        previous_values = tuple(
+            (
+                field.name,
+                getattr(previous_formation, field.name),
+            )
+            for field in fields(previous_formation)
+        )
+
+        previous_state = self.state
+
+        previous_result = self.result
+
+        previous_public = self.public_state
+
+        self._formation_in_progress = True
+
+        try:
+
+            result = self._form_particles_unprotected()
+
+            if (
+                not isinstance(
+                    result,
+                    ParticleFormationResult,
+                )
+                or result is not self.result
+                or self.state is not ParticlesProcessState.FORMED
+                or result.state is not self.state
+                or result.particle_state is not previous_formation
+                or self.particle_state is not previous_formation
+                or universe.world is not world
+                or world.get("particles") is not self.public_state
+            ):
+
+                raise RuntimeError(
+                    "Incomplete particle formation publication."
+                )
+
+            for name, registry, _ in previous_registries:
+
+                current = getattr(self, name)
+
+                recorded = getattr(result, name)
+
+                if (
+                    current is not registry
+                    or set(current) != set(recorded)
+                    or any(
+                        recorded[key] is not value
+                        for key, value in current.items()
+                    )
+                ):
+
+                    raise RuntimeError(
+                        "Particle registry ownership changed."
+                    )
+
+            if (
+                len(self.elementary_particles) != 18
+                or set(self.composite_particles)
+                != {"proton", "neutron"}
+                or not all(
+                    getattr(self.particle_state, field.name) is True
+                    for field in fields(self.particle_state)
+                )
+            ):
+
+                raise RuntimeError(
+                    "Incomplete particle formation."
+                )
+
+            history = world.get("cosmic_history")
+
+            if (
+                not isinstance(history, list)
+                or (
+                    had_history
+                    and history is not previous_history
+                )
+                or len(history) != len(history_events) + 1
+                or any(
+                    history[index] is not event
+                    for index, event in enumerate(history_events)
+                )
+                or not isinstance(history[-1], CosmicHistoryEvent)
+                or history[-1].name != "particles_formed"
+            ):
+
+                raise RuntimeError(
+                    "Incomplete particle history publication."
+                )
+
+            self._require_cosmology_access()
+
+            return result
+
+        except BaseException:
+
+            for name, registry, contents in previous_registries:
+
+                registry.clear()
+
+                registry.update(contents)
+
+                setattr(self, name, registry)
+
+            for name, value in previous_values:
+
+                setattr(
+                    previous_formation,
+                    name,
+                    value,
+                )
+
+            self.particle_state = previous_formation
+
+            self.state = previous_state
+
+            self.result = previous_result
+
+            self.public_state = previous_public
+
+            if had_history:
+
+                previous_history[:] = history_events
+
+            universe.world = world
+
+            world.clear()
+
+            world.update(previous_world)
+
+            raise
+
+        finally:
+
+            self._formation_in_progress = False
+
     def _form_particles_unprotected(self):
+        self._require_cosmology_access()
         self.state = ParticlesProcessState.FORMED
 
         self.form_quarks()
@@ -141,6 +395,7 @@ class Particles:
         return self.result
 
     def form_quarks(self):
+        self._require_cosmology_access()
         self.add_elementary_particle("up_quark", "quark", "+2/3", "light_quark")
         self.add_elementary_particle("down_quark", "quark", "-1/3", "light_quark")
         self.add_elementary_particle("charm_quark", "quark", "+2/3", "heavy_quark")
@@ -151,6 +406,7 @@ class Particles:
         self.particle_state.quarks_available = True
 
     def form_leptons(self):
+        self._require_cosmology_access()
         self.add_elementary_particle("electron", "lepton", "-1", "charged_lepton")
         self.add_elementary_particle("muon", "lepton", "-1", "charged_lepton")
         self.add_elementary_particle("tau", "lepton", "-1", "charged_lepton")
@@ -163,6 +419,7 @@ class Particles:
         self.particle_state.neutrinos_available = True
 
     def form_bosons(self):
+        self._require_cosmology_access()
         self.add_elementary_particle("photon", "gauge_boson", "0", "electromagnetic_force_carrier")
         self.add_elementary_particle("gluon", "gauge_boson", "0", "strong_force_carrier")
         self.add_elementary_particle("w_boson_minus", "gauge_boson", "-1", "weak_force_carrier")
@@ -174,6 +431,7 @@ class Particles:
         self.particle_state.higgs_available = True
 
     def form_fields(self):
+        self._require_cosmology_access()
         self.fields["higgs_field"] = ParticleField(
             name="higgs_field",
             type="field",
@@ -194,6 +452,7 @@ class Particles:
         )
 
     def add_elementary_particle(self, name, particle_family, electric_charge, role):
+        self._require_cosmology_access()
         self.elementary_particles[name] = ElementaryParticle(
             name=name,
             type="elementary_particle",
@@ -205,6 +464,7 @@ class Particles:
         )
 
     def form_nucleons(self):
+        self._require_cosmology_access()
         self.composite_particles["proton"] = CompositeParticle(
             name="proton",
             type="composite_particle",
@@ -244,6 +504,7 @@ class Particles:
         self.particle_state.nucleons_formed = True
 
     def define_interactions(self):
+        self._require_cosmology_access()
         self.interactions["strong_interaction"] = (
             ParticleInteraction(
                 name="strong_interaction",
@@ -306,6 +567,7 @@ class Particles:
         )
 
     def record_history(self):
+        self._require_cosmology_access()
         history = self.universe.world.setdefault("cosmic_history", [])
 
         history.append(
@@ -318,5 +580,6 @@ class Particles:
         )
 
     def write_to_world(self):
+        self._require_cosmology_access()
         self._refresh_public_state()
         self.universe.world["particles"] = self.public_state

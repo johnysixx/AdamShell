@@ -19,6 +19,13 @@ from universe.stellar_system_formation_result_state import (
 class StellarSystems:
 
     def __init__(self, universe):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(universe, 'stellar_systems')
+
         self.universe = universe
         self.name = "stellar_systems"
         self.type = "stellar_system_layer"
@@ -63,9 +70,23 @@ class StellarSystems:
         }
 
     def _refresh_public_state(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'stellar_systems')
+
         self.public_state = self._build_public_state()
 
     def form_stellar_systems(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'stellar_systems')
+
         return (
             self.universe
             .quantum_error_boundary.execute(
@@ -78,6 +99,13 @@ class StellarSystems:
         )
 
     def _form_stellar_systems_unprotected(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'stellar_systems')
+
         supernova_layer = getattr(
             self.universe,
             "supernova_enrichment_layer",
@@ -217,6 +245,13 @@ class StellarSystems:
         return self.result
 
     def record_history(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'stellar_systems')
+
         history = self.universe.world.setdefault("cosmic_history", [])
 
         history.append(
@@ -229,5 +264,12 @@ class StellarSystems:
         )
 
     def write_to_world(self):
+
+        from universe.physical_epoch_boundary import (
+            require_later_epoch_access,
+        )
+
+        require_later_epoch_access(self.universe, 'stellar_systems')
+
         self._refresh_public_state()
         self.universe.world["stellar_systems"] = self.public_state

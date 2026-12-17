@@ -726,6 +726,13 @@ class Universe:
         coordinate, curvature and time pressure only.
         Symbolic energy accounting remains separate.
         """
+
+        from genesis.primordial_evolution_access import (
+            require_physical_clock_access,
+        )
+
+        require_physical_clock_access(self)
+
         time_state = self.physics["time"]
 
         if (
@@ -810,6 +817,13 @@ class Universe:
                 )
 
     def tick_spacetime(self):
+
+        from genesis.primordial_evolution_access import (
+            require_physical_clock_access,
+        )
+
+        require_physical_clock_access(self)
+
         spacetime = self.spacetime
 
         if spacetime is None:
@@ -1896,6 +1910,13 @@ class Universe:
         )
 
     def tick_universe(self):
+
+        from genesis.primordial_evolution_access import (
+            require_reference_access,
+        )
+
+        require_reference_access(self)
+
         if self._local_time_schedule is not None:
             return self.tick_reference()
 
