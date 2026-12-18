@@ -160,6 +160,8 @@ class Universe:
         self.conflict_pressure = 0
         self.threshold = 3
         self.entities = []
+        self._adam_birth = None
+        self._adam_birth_in_progress = False
         self.entity_memory = {}
         self.physics_model = 'symbolic_classical'
         self.physics_layers = UniversePhysicsLayers()
@@ -336,6 +338,15 @@ class Universe:
         self.chaos = True
         self.create_entity('TheresholdEvent', streght=3)
         UniverseLogger.event('Reality Shifted new layer formed')
+
+    @property
+    def adam_birth(self):
+        return self._adam_birth
+
+    def birth_adam(self):
+        from genesis.adam_birth import birth_adam
+
+        return birth_adam(self)
 
     def create_entity(self, name, streght=1, profile=None):
         entity = self.factory.create(name, self)
