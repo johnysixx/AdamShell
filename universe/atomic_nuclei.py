@@ -1,3 +1,5 @@
+from dataclasses import fields
+
 from universe.physical_record_state import CosmicHistoryEvent
 from universe.nuclear_objects import AtomicNucleus
 from universe.nuclear_state import (
@@ -15,11 +17,11 @@ class AtomicNuclei:
 
     def __init__(self, universe):
 
-        from universe.physical_epoch_boundary import (
-            require_later_epoch_access,
+        from genesis.nuclear_catalogue import (
+            require_catalogue_access,
         )
 
-        require_later_epoch_access(universe, 'atomic_nuclei')
+        require_catalogue_access(universe, self)
 
         self.universe = universe
         self.name = "atomic_nuclei"
@@ -30,6 +32,7 @@ class AtomicNuclei:
 
         self.nuclear_state = NuclearFormationState()
         self.result = None
+        self._formation_in_progress = False
 
         self.public_state = self._build_public_state()
 
@@ -66,40 +69,241 @@ class AtomicNuclei:
 
     def _refresh_public_state(self):
 
-        from universe.physical_epoch_boundary import (
-            require_later_epoch_access,
+        from genesis.nuclear_catalogue import (
+            require_catalogue_access,
         )
 
-        require_later_epoch_access(self.universe, 'atomic_nuclei')
+        require_catalogue_access(self.universe, self)
 
         self.public_state = self._build_public_state()
 
     def form_light_nuclei(self):
 
-        from universe.physical_epoch_boundary import (
-            require_later_epoch_access,
+        from genesis.nuclear_catalogue import (
+            require_catalogue_access,
         )
 
-        require_later_epoch_access(self.universe, 'atomic_nuclei')
+        require_catalogue_access(self.universe, self)
+
+        if self._formation_in_progress:
+            raise RuntimeError(
+                "Nuclear formation already in progress."
+            )
+
+        if self.result is not None:
+
+            if (
+                self.state is not AtomicNucleiProcessState.FORMED
+                or self.universe.world.get("atomic_nuclei")
+                is not self.public_state
+            ):
+
+                raise RuntimeError(
+                    "Completed nuclear publication is not current."
+                )
+
+            return self.result
 
         return (
             self.universe
             .quantum_error_boundary.execute(
                 operation=(
-                    self._form_light_nuclei_unprotected
+                    self._form_light_nuclei_atomic
                 ),
                 source_component="atomic_nuclei",
                 source_operation="form_light_nuclei",
             )
         )
 
-    def _form_light_nuclei_unprotected(self):
+    def _form_light_nuclei_atomic(self):
 
-        from universe.physical_epoch_boundary import (
-            require_later_epoch_access,
+        """Publish the complete nuclear catalogue or roll back."""
+
+        from genesis.nuclear_catalogue import (
+            require_catalogue_access,
         )
 
-        require_later_epoch_access(self.universe, 'atomic_nuclei')
+        require_catalogue_access(self.universe, self)
+
+        if self._formation_in_progress:
+            raise RuntimeError(
+                "Nuclear formation already in progress."
+            )
+
+        if (
+            self.state is not AtomicNucleiProcessState.READY
+            or self.result is not None
+        ):
+            raise RuntimeError(
+                "Nuclear formation is not ready."
+            )
+
+        universe = self.universe
+
+        world = universe.world
+        world_before = world.copy()
+
+        history = world.get("cosmic_history")
+
+        if history is not None and not isinstance(history, list):
+            raise RuntimeError(
+                "Invalid nuclear cosmic history."
+            )
+
+        previous_events = tuple(history or ())
+
+        registry = self.nuclei
+        registry_before = registry.copy()
+
+        nuclear_state = self.nuclear_state
+
+        flag_values = tuple(
+            (field.name, getattr(nuclear_state, field.name))
+            for field in fields(nuclear_state)
+        )
+
+        previous_state = self.state
+        previous_result = self.result
+        previous_public = self.public_state
+
+        self._formation_in_progress = True
+
+        try:
+
+            result = self._form_light_nuclei_unprotected()
+
+            if (
+                not isinstance(result, AtomicNucleiFormationResult)
+                or result is not self.result
+                or self.state is not AtomicNucleiProcessState.FORMED
+                or result.state is not self.state
+                or self.nuclei is not registry
+                or self.nuclear_state is not nuclear_state
+                or result.nuclear_state is not nuclear_state
+                or universe.world is not world
+                or world.get("atomic_nuclei") is not self.public_state
+            ):
+                raise RuntimeError(
+                    "Incomplete nuclear formation publication."
+                )
+
+            expected = {
+                "hydrogen_nucleus": ("hydrogen", 1, 0),
+                "deuterium_nucleus": ("hydrogen", 1, 1),
+                "helium_nucleus": ("helium", 2, 2),
+                "trace_lithium_nucleus": ("lithium", 3, 4),
+            }
+
+            if (
+                set(registry) != set(expected)
+                or set(result.nuclei) != set(expected)
+            ):
+                raise RuntimeError(
+                    "Incomplete nuclear catalogue."
+                )
+
+            for name, counts in expected.items():
+
+                nucleus = registry[name]
+
+                if (
+                    not isinstance(nucleus, AtomicNucleus)
+                    or result.nuclei[name] is not nucleus
+                    or nucleus.name != name
+                    or (
+                        nucleus.element_name,
+                        nucleus.protons,
+                        nucleus.neutrons,
+                    ) != counts
+                ):
+                    raise RuntimeError(
+                        "Invalid canonical nucleus: " + name
+                    )
+
+            if not all(
+                getattr(nuclear_state, field.name) is True
+                for field in fields(nuclear_state)
+            ):
+                raise RuntimeError(
+                    "Incomplete nuclear formation state."
+                )
+
+            current_history = world.get("cosmic_history")
+
+            if (
+                not isinstance(current_history, list)
+                or (
+                    history is not None
+                    and current_history is not history
+                )
+                or len(current_history) != len(previous_events) + 1
+                or any(
+                    actual is not previous
+                    for actual, previous in zip(
+                        current_history, previous_events
+                    )
+                )
+                or not isinstance(
+                    current_history[-1], CosmicHistoryEvent
+                )
+                or current_history[-1].name
+                != "light_atomic_nuclei_formed"
+            ):
+                raise RuntimeError(
+                    "Invalid nuclear history publication."
+                )
+
+            require_catalogue_access(universe, self)
+
+            return result
+
+        except BaseException:
+
+            registry.clear()
+            registry.update(registry_before)
+
+            self.nuclei = registry
+
+            for name, value in flag_values:
+
+                setattr(nuclear_state, name, value)
+
+            self.nuclear_state = nuclear_state
+
+            self.state = previous_state
+            self.result = previous_result
+            self.public_state = previous_public
+
+            if history is not None:
+
+                history[:] = previous_events
+
+            world.clear()
+            world.update(world_before)
+
+            if universe.world is not world:
+
+                universe.world = world
+
+            raise
+
+        finally:
+
+            self._formation_in_progress = False
+
+    def _form_light_nuclei_unprotected(self):
+
+        from genesis.nuclear_catalogue import (
+            require_catalogue_access,
+        )
+
+        require_catalogue_access(self.universe, self)
+
+        if not self._formation_in_progress:
+
+            raise RuntimeError(
+                "Nuclear formation requires its atomic transaction."
+            )
 
         self.state = AtomicNucleiProcessState.FORMED
 
@@ -158,11 +362,11 @@ class AtomicNuclei:
 
     def add_nucleus(self, name, protons, neutrons, element_name):
 
-        from universe.physical_epoch_boundary import (
-            require_later_epoch_access,
+        from genesis.nuclear_catalogue import (
+            require_catalogue_access,
         )
 
-        require_later_epoch_access(self.universe, 'atomic_nuclei')
+        require_catalogue_access(self.universe, self)
 
         self.nuclei[name] = AtomicNucleus(
             name=name,
@@ -173,11 +377,11 @@ class AtomicNuclei:
 
     def record_history(self):
 
-        from universe.physical_epoch_boundary import (
-            require_later_epoch_access,
+        from genesis.nuclear_catalogue import (
+            require_catalogue_access,
         )
 
-        require_later_epoch_access(self.universe, 'atomic_nuclei')
+        require_catalogue_access(self.universe, self)
 
         history = self.universe.world.setdefault("cosmic_history", [])
 
@@ -192,11 +396,11 @@ class AtomicNuclei:
 
     def write_to_world(self):
 
-        from universe.physical_epoch_boundary import (
-            require_later_epoch_access,
+        from genesis.nuclear_catalogue import (
+            require_catalogue_access,
         )
 
-        require_later_epoch_access(self.universe, 'atomic_nuclei')
+        require_catalogue_access(self.universe, self)
 
         self._refresh_public_state()
         self.universe.world["atomic_nuclei"] = self.public_state

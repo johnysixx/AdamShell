@@ -224,6 +224,18 @@ class Particles:
 
         previous_public = self.public_state
 
+        owner = getattr(
+            universe,
+            "primordial_particle_formation",
+            None,
+        )
+
+        previous_record = (
+            owner.record
+            if owner is not None
+            else None
+        )
+
         self._formation_in_progress = True
 
         try:
@@ -304,9 +316,37 @@ class Particles:
 
             self._require_cosmology_access()
 
+            if owner is not None:
+
+                owner._publish_formation_record(
+                    self,
+                    result,
+                    history[-1],
+                )
+
+                record = owner.record
+
+                if (
+                    record is None
+                    or record.result is not result
+                    or record.event is not history[-1]
+                    or record.conditions is not owner._active_conditions
+                    or universe.world is not world
+                    or world.get("particles") is not self.public_state
+                    or world.get("cosmic_history") is not history
+                ):
+
+                    raise RuntimeError(
+                        "Incomplete canonical particle record."
+                    )
+
             return result
 
         except BaseException:
+
+            if owner is not None:
+
+                owner._record = previous_record
 
             for name, registry, contents in previous_registries:
 

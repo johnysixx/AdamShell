@@ -47,6 +47,9 @@ LATER_EVENTS = frozenset({
     'stellar_systems_formed',
     'supernova_enrichment',
     "light_atomic_nuclei_formed",
+    "primordial_isotopes_classified",
+    "primordial_neutral_atoms_formed",
+    "primordial_free_neutrons_decayed",
     "reference_atoms_formed",
     "germinal_clouds_formed",
 })
@@ -81,9 +84,65 @@ def require_later_epoch_access(universe, layer):
 
 def require_clear_primordial_epoch(universe):
 
+    from genesis.nuclear_catalogue import (
+        verified_catalogue,
+    )
+
+    from genesis.isotope_publication import (
+        verified_isotope_population,
+    )
+
+    catalogue = verified_catalogue(universe)
+
+    isotope_record = verified_isotope_population(
+        universe,
+        catalogue,
+    )
+
+    from genesis.automatic_recombination import (
+        verified_recombination,
+    )
+
+    atom_record = verified_recombination(universe)
+
+    from genesis.automatic_neutron_decay import verified_neutron_decay
+
+    decay_record, decay_events = verified_neutron_decay(universe)
+
     world = universe.world
 
+    if (
+        "primordial_charge_balance" in world
+        and atom_record is None
+    ):
+
+        raise RuntimeError(
+            "Unexpected primordial charge balance."
+        )
+
     for key in sorted(LATER_PUBLICATIONS):
+
+        if key == "radioactive_decay" and decay_record is not None:
+
+            continue
+
+        if key == "atoms" and atom_record is not None:
+
+            continue
+
+        if (
+            key == "isotopes"
+            and isotope_record is not None
+        ):
+
+            continue
+
+        if (
+            key == "atomic_nuclei"
+            and catalogue is not None
+        ):
+
+            continue
 
         if key in world:
 
@@ -102,6 +161,28 @@ def require_clear_primordial_epoch(universe):
         )
 
     for event in history:
+
+        if any(event is owned for owned in decay_events):
+
+            continue
+
+        if atom_record is not None and event is atom_record.event:
+
+            continue
+
+        if (
+            isotope_record is not None
+            and event is isotope_record.event
+        ):
+
+            continue
+
+        if (
+            catalogue is not None
+            and event is catalogue.event
+        ):
+
+            continue
 
         if getattr(event, "name", None) in LATER_EVENTS:
 

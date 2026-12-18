@@ -308,6 +308,36 @@ class Day0LiveSession:
             temperature_threshold=temperature_threshold,
         )
 
+    @property
+    def automatic_nuclear_evolution(self):
+
+        return getattr(
+            self,
+            "_g03_automatic_nuclear_evolution",
+            None,
+        )
+
+    def enable_automatic_nuclear_evolution(
+        self,
+        *,
+        protons,
+        neutrons,
+        policy,
+        batch,
+    ):
+
+        from genesis.automatic_nuclear_evolution import (
+            AutomaticNuclearEvolution,
+        )
+
+        return AutomaticNuclearEvolution.attach(
+            self,
+            protons=protons,
+            neutrons=neutrons,
+            policy=policy,
+            batch=batch,
+        )
+
     def step(self):
 
         if self._failure is not None:
@@ -362,6 +392,22 @@ class Day0LiveSession:
             if evolution is not None:
 
                 previous_cosmology = evolution.before_step()
+
+            nuclear = self.automatic_nuclear_evolution
+
+            if nuclear is not getattr(
+                universe,
+                "_g03_automatic_nuclear_evolution",
+                None,
+            ):
+
+                raise RuntimeError(
+                    "Automatic nuclear ownership changed."
+                )
+
+            if nuclear is not None:
+
+                nuclear.before_step()
 
             previous = self.reference_tick
 
@@ -437,6 +483,31 @@ class Day0LiveSession:
                     evolution.after_step(
                         previous_cosmology
                     )
+
+                finally:
+
+                    self._g02_evolution_stage = None
+
+            if (
+                self.automatic_nuclear_evolution is not nuclear
+                or getattr(
+                    universe,
+                    "_g03_automatic_nuclear_evolution",
+                    None,
+                ) is not nuclear
+            ):
+
+                raise RuntimeError(
+                    "Automatic nuclear ownership changed."
+                )
+
+            if nuclear is not None:
+
+                self._g02_evolution_stage = "nuclear"
+
+                try:
+
+                    nuclear.after_step()
 
                 finally:
 

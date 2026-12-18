@@ -287,6 +287,79 @@ class PrimordialParticleFormation:
                 "are not satisfied."
             )
 
+    def _publish_formation_record(
+        self,
+        process,
+        result,
+        event,
+    ):
+
+        """Publish the causal record inside particle rollback."""
+
+        self._authorize(process)
+
+        if not process._formation_in_progress:
+
+            raise RuntimeError(
+                "Particle record requires an active transaction."
+            )
+
+        world = self._universe.world
+
+        history = world.get("cosmic_history")
+
+        if (
+            not isinstance(result, ParticleFormationResult)
+            or result is not process.result
+            or world.get("particles") is not process.public_state
+            or not isinstance(history, list)
+            or not history
+            or history[-1] is not event
+            or not isinstance(event, CosmicHistoryEvent)
+            or event.name != "particles_formed"
+            or sum(
+                item.name == "particles_formed"
+                for item in history
+            ) != 1
+        ):
+
+            raise RuntimeError(
+                "Invalid particle publication for causal record."
+            )
+
+        conditions = self._active_conditions
+
+        candidate = PrimordialParticleFormationRecord(
+            conditions=conditions,
+            result=result,
+            event=event,
+        )
+
+        self._authorize(process)
+
+        if (
+            not isinstance(
+                candidate,
+                PrimordialParticleFormationRecord,
+            )
+            or candidate.conditions is not conditions
+            or candidate.result is not result
+            or candidate.event is not event
+            or not process._formation_in_progress
+            or process.result is not result
+            or self._universe.world is not world
+            or world.get("particles") is not process.public_state
+            or world.get("cosmic_history") is not history
+            or not history
+            or history[-1] is not event
+        ):
+
+            raise RuntimeError(
+                "Invalid canonical particle record candidate."
+            )
+
+        self._record = candidate
+
     def form_if_ready(self):
 
 
@@ -394,13 +467,9 @@ class PrimordialParticleFormation:
 
                 return result
 
-            self._record = (
-                PrimordialParticleFormationRecord(
-                    conditions=state,
-                    result=result,
-                    event=history[-1],
-                )
-            )
+            # The particle transaction now publishes both
+            # the result and its causal record before returning.
+            # No record construction is performed after commit.
 
             return result
 
