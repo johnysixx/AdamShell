@@ -164,6 +164,44 @@ def read_current_atomic_matter(universe):
     ):
         raise RuntimeError("Matter observation requires an idle session.")
 
+    return _read_verified_matter(universe, automatic)
+
+
+def _require_completed_nuclear_access(universe, automatic):
+    from genesis.primordial_evolution_access import require_post_access
+
+    if type(automatic) is not AutomaticNuclearEvolution:
+        raise RuntimeError("Canonical automatic owner required.")
+
+    if automatic._verify_ownership() is not universe:
+        raise RuntimeError("Foreign automatic owner.")
+
+    require_post_access(universe, "nuclear")
+
+    if automatic._in_progress:
+        raise RuntimeError("Nuclear evolution is still in progress.")
+
+    if universe._reference_tick_in_progress:
+        raise RuntimeError("Reference tick is still in progress.")
+
+
+def read_post_nuclear_atomic_matter(universe, automatic):
+    """Internal observation after completed nuclear evolution.
+
+    The live nuclear phase and current clock binding are required.
+    No publication, mutation or independent clock is authorized.
+    """
+
+    _require_completed_nuclear_access(universe, automatic)
+
+    result = _read_verified_matter(universe, automatic)
+
+    _require_completed_nuclear_access(universe, automatic)
+
+    return result
+
+
+def _read_verified_matter(universe, automatic):
     conditions = automatic.before_step()
     recombination = verified_recombination(universe)
     decay, _ = verified_neutron_decay(universe)

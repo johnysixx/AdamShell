@@ -338,6 +338,83 @@ class Day0LiveSession:
             batch=batch,
         )
 
+    @property
+    def automatic_spatial_matter(self):
+        return getattr(self, "_g04_automatic_spatial_matter", None)
+
+    def _spatial_runtime_binding(self):
+        universe = self.universe
+        key = "_g04_canonical_spatial_matter"
+        mode = "_g04_automatic_spatial_matter"
+
+        owner = getattr(self, key, None)
+        automatic = self.automatic_spatial_matter
+
+        if owner is not getattr(universe, key, None):
+            raise RuntimeError("Spatial ownership changed.")
+
+        if owner is None:
+            if (
+                hasattr(self, key)
+                or hasattr(universe, key)
+                or "spatial_matter" in universe.world
+                or "spatial_clouds" in universe.world
+                or "spatial_cloud_history" in universe.world
+                or "spatial_cloud_collapse" in universe.world
+            ):
+                raise RuntimeError("Unexpected spatial projection.")
+
+        else:
+            from genesis.canonical_spatial_matter import CanonicalSpatialMatter
+
+            if type(owner) is not CanonicalSpatialMatter:
+                raise RuntimeError("Invalid spatial owner.")
+
+            owner._verify()
+
+        if hasattr(self, mode) or hasattr(universe, mode):
+            if (
+                automatic is None
+                or automatic is not owner
+                or getattr(universe, mode, None) is not automatic
+            ):
+                raise RuntimeError("Automatic spatial ownership changed.")
+
+        return automatic
+
+    def enable_automatic_spatial_matter(self, *, layout):
+        from genesis.canonical_spatial_matter import CanonicalSpatialMatter
+
+        universe = self.universe
+        existing = self._spatial_runtime_binding()
+
+        if existing is not None:
+            return CanonicalSpatialMatter.attach(self, layout=layout)
+
+        key = "_g04_canonical_spatial_matter"
+        mode = "_g04_automatic_spatial_matter"
+
+        if hasattr(self, key):
+            raise RuntimeError("Manual spatial owner cannot be adopted.")
+
+        owner = CanonicalSpatialMatter.attach(self, layout=layout)
+
+        try:
+            setattr(self, mode, owner)
+            setattr(universe, mode, owner)
+
+            if self._spatial_runtime_binding() is not owner:
+                raise RuntimeError("Automatic spatial attachment failed.")
+
+            return owner
+
+        except BaseException:
+            for target in (self, universe):
+                for name in (mode, key):
+                    if getattr(target, name, None) is owner:
+                        delattr(target, name)
+            raise
+
     def step(self):
 
         if self._failure is not None:
@@ -408,6 +485,12 @@ class Day0LiveSession:
             if nuclear is not None:
 
                 nuclear.before_step()
+
+            spatial = self._spatial_runtime_binding()
+
+            if spatial is not None:
+                if spatial._last_tick != universe.physics["time"].tick:
+                    raise RuntimeError("Spatial clock offset changed.")
 
             previous = self.reference_tick
 
@@ -509,9 +592,18 @@ class Day0LiveSession:
 
                     nuclear.after_step()
 
+                    if self._spatial_runtime_binding() is not spatial:
+                        raise RuntimeError("Spatial runtime binding changed.")
+
+                    if spatial is not None:
+                        spatial._advance()
+
                 finally:
 
                     self._g02_evolution_stage = None
+
+            if self._spatial_runtime_binding() is not spatial:
+                raise RuntimeError("Spatial runtime binding changed.")
 
             return report
 
